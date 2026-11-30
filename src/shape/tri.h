@@ -40,6 +40,10 @@ public:
         bbox = aabb(x, y, z);
     }
 
+    bool is_emissive() const override {
+        return mat->is_emissive();
+    }
+
     virtual bool hit(const ray &r, interval ray_t, hit_record &rec) const override {
         const double EPSILON = 1e-9;
 
@@ -89,7 +93,6 @@ public:
 
 private:
     point3 a, b, c;
-    shared_ptr<material> mat;
     aabb bbox;
 
 };

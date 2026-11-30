@@ -4,290 +4,297 @@
 #include "hittable.h"
 #include "../appearance/material.h"
 #include "hittable_list.h"
+#include "pdf.h"
+#include <cstdio>
 #include <thread>
 #include <vector>
 #include <functional>
 
 class camera {
-	public:
-		/*public camera params*/
-		double aspect_ratio = 1.0; //ratio of image -width over height
-		int image_width = 100; //randered image width in pixel count
-		int samples_per_pixel = 10; //how many rays to send through each pixel into the world
-		int max_depth = 10; //max number of ray bounce, which controls the number of recursions when the ray hits a surface
-		double vfov = 90; //vertical view angle(field of view)
-		point3 lookfrom = point3(0,0,0);//point from where we are looking from (this is generally the camera position)
-		point3 lookat = point3(0,0,-1);//point at which we are looking at
-		vec3 vup = vec3(0,1,0);//vector pointing towards what is considered as up for the camera
+public:
+    /*public camera params*/
+    double aspect_ratio = 1.0; //ratio of image -width over height
+    int image_width = 100; //randered image width in pixel count
+    int samples_per_pixel = 10; //how many rays to send through each pixel into the world
+    int max_depth = 10; //max number of ray bounce, which controls the number of recursions when the ray hits a surface
+    double vfov = 90; //vertical view angle(field of view)
+    point3 lookfrom = point3(0,0,0);//point from where we are looking from (this is generally the camera position)
+    point3 lookat = point3(0,0,-1);//point at which we are looking at
+    vec3 vup = vec3(0,1,0);//vector pointing towards what is considered as up for the camera
 
-		double defocus_angle = 0; //we use this angle, and from this , we calculate the radius of the disk at the camera from where a point is randomly selected as origin of the light,this angle is the angle formed at the cone from the point where we are looking at , towards the camera,its a cone because here we are considering camera as a disk rather than one point, that is why , this angle is 0 when camera is just a point, if its more, then camera isnt a point, rather, its a disk, and we use this to get blur
-		double focus_dist = 10;//how far the object is at where we want focus on, this is where the viewport lies (previously we used focal_length for this purpose, but since both have same values for our project we use replaced it)
-		color background; //Scene's background color, the one that must be rendered if the ray didnt hit anything
+    double defocus_angle = 0; //we use this angle, and from this , we calculate the radius of the disk at the camera from where a point is randomly selected as origin of the light,this angle is the angle formed at the cone from the point where we are looking at , towards the camera,its a cone because here we are considering camera as a disk rather than one point, that is why , this angle is 0 when camera is just a point, if its more, then camera isnt a point, rather, its a disk, and we use this to get blur
+    double focus_dist = 10;//how far the object is at where we want focus on, this is where the viewport lies (previously we used focal_length for this purpose, but since both have same values for our project we use replaced it)
+    color background; //Scene's background color, the one that must be rendered if the ray didnt hit anything
 
-		void render(const hittable& world) {
-			initialize();
-			//Rendering
-			std::cout << "P3\n" << image_width << ' ' << image_height << "\n255\n";
-			/*
-			   P3  <--says its a ppm image
-			   256 256  <-- width and height (in pixels)
-			   255 <-- max intensity of RGB each
-			 *image starts here*
-			 */
-
-			for(int j = 0; j < image_height; j++){
-				std::clog << "\rScanlines remaining: " <<(image_height - j) <<  ' ' << std:: flush;
-				for(int i  = 0;i < image_width;i++){
-					color pixel_color(0,0,0);
-
-					/* without stratification
-					for(int sample = 0; sample < samples_per_pixel; sample++) {
-						ray r = get_ray(i,j);
-						pixel_color+=ray_color(r,max_depth,world);
-					}
-					*/
-					//stratification applied
-					for(int s_j=0; s_j < sqrt_spp; s_j++){
-						for(int s_i=0; s_i < sqrt_spp; s_i++){
-							ray r = get_ray(i,j,s_i,s_j);
-							pixel_color+=ray_color(r, max_depth, world);
-						}
-					}
-
-					/*
-					 * this is point sampling, which leads to aliasing, the jagged boundaries on our rendered images, in real life , this doesnt happen, because image is continues, and instead of harsh jaggies, we have smooth blend between foreground and background, we do this by sending multiples samples through a single pixel for all pixels on the image
-					auto pixel_center = pixel00_loc + (i*pixel_delta_u) + (j*pixel_delta_v);
-					auto ray_direction = pixel_center - center;//not unit vector, cuz we need the magnitude or something? later , in some function, i dont remember which, i have written so many , vectors are all over my brain 
-					ray r(center, ray_direction);
-
-					color pixel_color = ray_color(r,world);
-					*/
-					write_color(std::cout,pixel_samples_scale*pixel_color);
-				}
-			}
-			std::clog << "\rDone.                                 \n";
+    void render(const hittable_list& world) {
+        initialize();
+        //Rendering
+        std::cout << "P3\n" << image_width << ' ' << image_height << "\n255\n";
+        /*
+          P3  <--says its a ppm image
+          256 256  <-- width and height (in pixels)
+          255 <-- max intensity of RGB each
+          *image starts here*
+          */
 
 
-		}
-//rendering parts for implementing multithreading
-		void renderByParts(const hittable& world, int scanLineStart, int scanLineEnd) {
-			for(int j = scanLineStart; j < scanLineEnd; j++){
-				std::clog << "\rScanlines remaining: " <<(scanlines) <<  ' ' << std:: flush;
-				for(int i  = 0;i < image_width;i++){
-					color pixel_color(0,0,0);
+        hittable_list lights;
+        for (const auto &light : world.lights) {
+            lights.add(light);
+        }
 
-					/* No stratification
-					for(int sample = 0; sample < samples_per_pixel; sample++) {
-						ray r = get_ray(i,j);
-						pixel_color+=ray_color(r,max_depth,world);
-					}
-					*/
-					//stratification applied
-					for(int s_j=0; s_j < sqrt_spp; s_j++){
-						for(int s_i=0; s_i < sqrt_spp; s_i++){
-							ray r = get_ray(i,j,s_i,s_j);
-							pixel_color+=ray_color(r, max_depth, world);
-						}
-					}
+        for(int j = 0; j < image_height; j++){
+            std::clog << "\rScanlines remaining: " <<(image_height - j) <<  ' ' << std:: flush;
+            for(int i  = 0;i < image_width;i++){
+                color pixel_color(0,0,0);
 
-					pixels[j][i] = pixel_samples_scale*pixel_color;
-				}
-				scanlines--;
-			}
-		}
+                /* without stratification
+                   for(int sample = 0; sample < samples_per_pixel; sample++) {
+                   ray r = get_ray(i,j);
+                   pixel_color+=ray_color(r,max_depth,world);
+                   }
+                */
+                //stratification applied
+                for(int s_j=0; s_j < sqrt_spp; s_j++){
+                    for(int s_i=0; s_i < sqrt_spp; s_i++){
+                        ray r = get_ray(i,j,s_i,s_j);
+                        pixel_color+=ray_color(r, max_depth, world, lights);
+                    }
+                }
 
-		void render(const hittable& world, int threads){
-				initialize();
-				scanlines = image_height;
-				std::vector<std::thread> workers;
-				int rows_per_thread = image_height/threads;
-				for(int i=0;i<threads;i++){
-					int start = i*rows_per_thread;
-					int end = (i==threads-1)? image_height:(i+1)*rows_per_thread;
-					//std::thread t(renderByParts, world, start, end );
-					workers.emplace_back(&camera::renderByParts,this, std::ref(world), start, end );
-				}
+                /*
+                 * this is point sampling, which leads to aliasing, the jagged boundaries on our rendered images, in real life , this doesnt happen, because image is continues, and instead of harsh jaggies, we have smooth blend between foreground and background, we do this by sending multiples samples through a single pixel for all pixels on the image
+                 auto pixel_center = pixel00_loc + (i*pixel_delta_u) + (j*pixel_delta_v);
+                 auto ray_direction = pixel_center - center;//not unit vector, cuz we need the magnitude or something? later , in some function, i dont remember which, i have written so many , vectors are all over my brain 
+                 ray r(center, ray_direction);
 
-				for(auto& worker : workers)
-					worker.join();
-
-				std::cout << "P3\n" << image_width << ' ' << image_height << "\n255\n";
-				for(auto row : pixels)
-					for(auto pixel : row)
-					write_color(std::cout,pixel);
-		}
-
-	private:
-		/* private cam param*/
-		int image_height; //calculated using image_width and aspect_ratio
-		point3 center; //camera center
-		point3 pixel00_loc; //location of pixel 0,0
-		vec3 pixel_delta_u; //distance from one pixel center to another sidewise (to the right)
-		vec3 pixel_delta_v; //distance from one pixel center to another vertically (below)
-		double pixel_samples_scale; //color scale factor for a sum of pixel samples
-		vec3 u, v, w;//u is vector pointing to the  right of the camera, w is vector pointing back direction of the camera from the point we are looking at, v is vector pointing to the up of the camera
-		vec3 defocus_disk_u;
-		vec3 defocus_disk_v;
-		//stratification
-		int sqrt_spp; //square root of number of samples per pixel
-		double recip_sqrt_spp; // 1/sqrt_spp
-
-		//my code for multithreading
-		std::vector<std::vector<color>> pixels;
-		int scanlines;
-
-		void initialize() {
-
-			//Calculate the image height, and ensure that it's at least 1
-			image_height = int(image_width / aspect_ratio);
-			image_height = (image_height < 1) ? 1 : image_height;
-
-			pixel_samples_scale = 1.0 / samples_per_pixel;
-
-			//auto focal_length = (lookfrom - lookat).length();
-			auto theta = degrees_to_radians(vfov);//converting degrees to radians cuz tan function needs radians
-			auto h = std::tan(theta/2);//we need this for calculating height
-			auto viewport_height = 2 * h * focus_dist; //focal_length;//we know the angle, tan of that angle, base length, to get the perpendicular length, we do tan(angle)*base_length(which is focal length) , we multiply this by 2 as a whole, because this only gives half the viewport height , above the camera, for below the camera, we need to add that once more, hence the multiplication by 2
-			auto viewport_width = viewport_height * (double(image_width)/image_height);//using image width and height to calculate view port width instead of aspect ratio, because aspect ratio of image is not exact, due to type casting and checking if its <1
-
-			sqrt_spp = int(std::sqrt(samples_per_pixel));
-			pixel_samples_scale = 1.0 / (sqrt_spp * sqrt_spp);
-			recip_sqrt_spp = 1.0 / sqrt_spp;
+                 color pixel_color = ray_color(r,world);
+                */
+                write_color(std::cout,pixel_samples_scale*pixel_color);
+            }
+        }
+        std::clog << "\rDone.                                 \n";
 
 
-			center = lookfrom;//x -> leftRight , y-> upDown, z->direction of viewing
-			w = unit_vector(lookfrom - lookat);
-			u =  unit_vector(cross(vup, w));
-			v = cross(w, u);//cross product produces vector perpendicular to both, its used to make both u and v vector, if you interchange the order, they produce opposite vectors
+    }
+    //rendering parts for implementing multithreading
+    void renderByParts(const hittable_list& world, const hittable& lights, int scanLineStart, int scanLineEnd) {
+        for(int j = scanLineStart; j < scanLineEnd; j++){
+            std::clog << "\rScanlines remaining: " <<(scanlines) <<  ' ' << std:: flush;
+            for(int i  = 0;i < image_width;i++){
+                color pixel_color(0,0,0);
+
+                /* No stratification
+                   for(int sample = 0; sample < samples_per_pixel; sample++) {
+                   ray r = get_ray(i,j);
+                   pixel_color+=ray_color(r,max_depth,world);
+                   }
+                */
+                //stratification applied
+                for(int s_j=0; s_j < sqrt_spp; s_j++){
+                    for(int s_i=0; s_i < sqrt_spp; s_i++){
+                        ray r = get_ray(i,j,s_i,s_j);
+                        pixel_color+=ray_color(r, max_depth, world, lights);
+                    }
+                }
+
+                pixels[j][i] = pixel_samples_scale*pixel_color;
+            }
+            scanlines--;
+        }
+    }
+
+    void render(const hittable_list& world, int threads){
+        initialize();
+
+        hittable_list lights;
+        for (const auto &light : world.lights) {
+            lights.add(light);
+        }
+
+        scanlines = image_height;
+        std::vector<std::thread> workers;
+        int rows_per_thread = image_height/threads;
+        for(int i=0;i<threads;i++){
+            int start = i*rows_per_thread;
+            int end = (i==threads-1)? image_height:(i+1)*rows_per_thread;
+            //std::thread t(renderByParts, world, start, end );
+            workers.emplace_back(&camera::renderByParts,this, std::ref(world), std::ref(lights), start, end );
+        }
+
+        for(auto& worker : workers)
+            worker.join();
+
+        std::cout << "P3\n" << image_width << ' ' << image_height << "\n255\n";
+        for(auto row : pixels)
+            for(auto pixel : row)
+                write_color(std::cout,pixel);
+    }
+
+private:
+    /* private cam param*/
+    int image_height; //calculated using image_width and aspect_ratio
+    point3 center; //camera center
+    point3 pixel00_loc; //location of pixel 0,0
+    vec3 pixel_delta_u; //distance from one pixel center to another sidewise (to the right)
+    vec3 pixel_delta_v; //distance from one pixel center to another vertically (below)
+    double pixel_samples_scale; //color scale factor for a sum of pixel samples
+    vec3 u, v, w;//u is vector pointing to the  right of the camera, w is vector pointing back direction of the camera from the point we are looking at, v is vector pointing to the up of the camera
+    vec3 defocus_disk_u;
+    vec3 defocus_disk_v;
+    //stratification
+    int sqrt_spp; //square root of number of samples per pixel
+    double recip_sqrt_spp; // 1/sqrt_spp
+
+    //my code for multithreading
+    std::vector<std::vector<color>> pixels;
+    int scanlines;
+
+    void initialize() {
+
+        //Calculate the image height, and ensure that it's at least 1
+        image_height = int(image_width / aspect_ratio);
+        image_height = (image_height < 1) ? 1 : image_height;
+
+        pixel_samples_scale = 1.0 / samples_per_pixel;
+
+        //auto focal_length = (lookfrom - lookat).length();
+        auto theta = degrees_to_radians(vfov);//converting degrees to radians cuz tan function needs radians
+        auto h = std::tan(theta/2);//we need this for calculating height
+        auto viewport_height = 2 * h * focus_dist; //focal_length;//we know the angle, tan of that angle, base length, to get the perpendicular length, we do tan(angle)*base_length(which is focal length) , we multiply this by 2 as a whole, because this only gives half the viewport height , above the camera, for below the camera, we need to add that once more, hence the multiplication by 2
+        auto viewport_width = viewport_height * (double(image_width)/image_height);//using image width and height to calculate view port width instead of aspect ratio, because aspect ratio of image is not exact, due to type casting and checking if its <1
+
+        sqrt_spp = int(std::sqrt(samples_per_pixel));
+        pixel_samples_scale = 1.0 / (sqrt_spp * sqrt_spp);
+        recip_sqrt_spp = 1.0 / sqrt_spp;
+
+
+        center = lookfrom;//x -> leftRight , y-> upDown, z->direction of viewing
+        w = unit_vector(lookfrom - lookat);
+        u =  unit_vector(cross(vup, w));
+        v = cross(w, u);//cross product produces vector perpendicular to both, its used to make both u and v vector, if you interchange the order, they produce opposite vectors
 
 			//calculate vectors across the horizontal and down the vertical viewport edges.
-			auto viewport_u = viewport_width * u;
-			auto viewport_v = viewport_height * -v;
+        auto viewport_u = viewport_width * u;
+        auto viewport_v = viewport_height * -v;
 
-			//calculate the horizontal and vertical delta vectors from pixel to pixel.
-			pixel_delta_u = viewport_u / image_width;
-			pixel_delta_v = viewport_v / image_height;
+        //calculate the horizontal and vertical delta vectors from pixel to pixel.
+        pixel_delta_u = viewport_u / image_width;
+        pixel_delta_v = viewport_v / image_height;
 
-			//calculate location of upper left corner of immage with using center as reference(as we have calculated it according to our camera position)
-			auto viewport_upper_left = center - (focus_dist * w) - viewport_u/2 - viewport_v/2;
+        //calculate location of upper left corner of immage with using center as reference(as we have calculated it according to our camera position)
+        auto viewport_upper_left = center - (focus_dist * w) - viewport_u/2 - viewport_v/2;
 
-			//calculate location of the upper left pixel which is the first pixel of image and hence also of that to be rendered
-			pixel00_loc = viewport_upper_left + 0.5 * (pixel_delta_u + pixel_delta_v);
+        //calculate location of the upper left pixel which is the first pixel of image and hence also of that to be rendered
+        pixel00_loc = viewport_upper_left + 0.5 * (pixel_delta_u + pixel_delta_v);
 
-			auto defocus_radius = focus_dist * std::tan(degrees_to_radians(defocus_angle/2));
-			defocus_disk_u = u * defocus_radius;//right of radius is just whatever was right with respect to camera * radius of the circle(disk)
-			defocus_disk_v = v * defocus_radius;//up of radius is just whatever was up with respect to camera * radius of the circle(disk)
+        auto defocus_radius = focus_dist * std::tan(degrees_to_radians(defocus_angle/2));
+        defocus_disk_u = u * defocus_radius;//right of radius is just whatever was right with respect to camera * radius of the circle(disk)
+        defocus_disk_v = v * defocus_radius;//up of radius is just whatever was up with respect to camera * radius of the circle(disk)
 
-			//my code for multithreading
-			pixels.resize(image_height);
-			for(auto& row : pixels)
-				row.resize(image_width);
-		}
+        //my code for multithreading
+        pixels.resize(image_height);
+        for(auto& row : pixels)
+            row.resize(image_width);
+    }
 
-		ray get_ray(int i, int j, int s_i, int s_j) const {
-			//construct a ray originating from defocus disk and directed at randomly sampled point around the pixel location given by i and j
-			//sampled around the pixel location i, j for stratified sample square s_i, s_j
-			//this stratification leads to better overall image
-			auto offset = sample_square_stratified(s_i, s_j);
+    ray get_ray(int i, int j, int s_i, int s_j) const {
+        //construct a ray originating from defocus disk and directed at randomly sampled point around the pixel location given by i and j
+        //sampled around the pixel location i, j for stratified sample square s_i, s_j
+        //this stratification leads to better overall image
+        auto offset = sample_square_stratified(s_i, s_j);
 
-			auto pixel_sample = pixel00_loc + ((i+offset.x()) * pixel_delta_u) + ((j + offset.y()) * pixel_delta_v);//previously since we only took middle of each pixel , we were doing pixel_loc +(i*pixel_delta_u) + (j*pixel_delta_v), now we are adding offset to that i and j, wihch can only be between -0.5 and 0.5, and hence it means, it will stay within the pixel
+        auto pixel_sample = pixel00_loc + ((i+offset.x()) * pixel_delta_u) + ((j + offset.y()) * pixel_delta_v);//previously since we only took middle of each pixel , we were doing pixel_loc +(i*pixel_delta_u) + (j*pixel_delta_v), now we are adding offset to that i and j, wihch can only be between -0.5 and 0.5, and hence it means, it will stay within the pixel
 
-			auto ray_origin = (defocus_angle <=0)? center:defocus_disk_sample();//if defocus angle was 0, it means aperture is just one point, camera is only at one point
-																				//if it isnt 0, shoot a ray from any random point on the disk to the "look_at" position
-			auto ray_direction = pixel_sample - ray_origin;
-			auto ray_time = random_double();//time goes from 0 to 1, instead of sending all rays to one particular time, we send it to different times, and take an average of that, this makes it blurry (we used this for antialiasing, but now , its so that we simulate camera shutter being open for some time while the objects move in the world)
+        auto ray_origin = (defocus_angle <=0)? center:defocus_disk_sample();//if defocus angle was 0, it means aperture is just one point, camera is only at one point
+        //if it isnt 0, shoot a ray from any random point on the disk to the "look_at" position
+        auto ray_direction = pixel_sample - ray_origin;
+        auto ray_time = random_double();//time goes from 0 to 1, instead of sending all rays to one particular time, we send it to different times, and take an average of that, this makes it blurry (we used this for antialiasing, but now , its so that we simulate camera shutter being open for some time while the objects move in the world)
 
-			return ray(ray_origin, ray_direction, ray_time);//we send another ray into the world in the same time stamp 
-		}
+        return ray(ray_origin, ray_direction, ray_time);//we send another ray into the world in the same time stamp 
+    }
 
-		vec3 sample_square() const {//returns offset between -0.5 to 0.5 for each dimension
-			//Returns the vector to a random point in the [-0.5,-0.5] - [0.5,0.5] unit square
-			return vec3(random_double() - 0.5, random_double() - 0.5, 0);
-		}
-		vec3 sample_square_stratified(int s_i, int s_j) const {
-			//returns vector to a random point in the square sub-pixel specified by grid indices s_i and s_j, for ideal unit square pixel 
-			auto px = ((s_i + random_double()) * recip_sqrt_spp) - 0.5;
-			auto py = ((s_j + random_double()) * recip_sqrt_spp) - 0.5;
-			return vec3(px, py, 0);
-		}
+    vec3 sample_square() const {//returns offset between -0.5 to 0.5 for each dimension
+        //Returns the vector to a random point in the [-0.5,-0.5] - [0.5,0.5] unit square
+        return vec3(random_double() - 0.5, random_double() - 0.5, 0);
+    }
+    vec3 sample_square_stratified(int s_i, int s_j) const {
+        //returns vector to a random point in the square sub-pixel specified by grid indices s_i and s_j, for ideal unit square pixel 
+        auto px = ((s_i + random_double()) * recip_sqrt_spp) - 0.5;
+        auto py = ((s_j + random_double()) * recip_sqrt_spp) - 0.5;
+        return vec3(px, py, 0);
+    }
 
-		point3 defocus_disk_sample() const {
-			//return random point in the defocus disk
-			auto p = random_in_unit_disk();
-			return center + (p[0] * defocus_disk_u) + (p[1] * defocus_disk_v);
-		}
+    point3 defocus_disk_sample() const {
+        //return random point in the defocus disk
+        auto p = random_in_unit_disk();
+        return center + (p[0] * defocus_disk_u) + (p[1] * defocus_disk_v);
+    }
 
-		color ray_color(const ray& r,int depth, const hittable& world) const {//ray r has the info of what time it is travelling in
+    color ray_color(const ray& r,int depth, const hittable_list& world, const hittable& lights) const {//ray r has the info of what time it is travelling in
 
-			if(depth <=0 )//if ray has bounced the max limit and still hasnt hit anything, we just consider it as black, pretty sure after these many bounces, all the energy has been absorbed by something anyway
-				return color(0,0,0);
+        if(depth <=0 )//if ray has bounced the max limit and still hasnt hit anything, we just consider it as black, pretty sure after these many bounces, all the energy has been absorbed by something anyway
+            return color(0,0,0);
 
-			hit_record rec;
+        hit_record rec;
 
-			if(!world.hit(r, interval(0.001, infinity), rec))
-                            // using 0.001 instead of 0 , because a random generated
-                            // scattered ray might not start flush from the surface
-                            // of sphere, and might be a bit below or above the
-                            // sphere surface(this happens because of floating point
-                            // rounding errors , so its not accurately flush), if
-                            // its below, then it immediately hits the
-                            //  sphere again, to avoid this , we are giving some min
-                            //  value of t that the t has to be greater than,
-                            // why we avoid this? , because it keeps hitting within
-                            // the sphere, and then the outside of the sphere from
-                            // where this supposed ray inside sphere was a
-                            // scattering from , gets a dark color, a black spot,
-                            // as it keeps hitting within the walls of the sphere, this is knows as shadow acne
-                            return background;
+        if(!world.hit(r, interval(0.001, infinity), rec))
+            // using 0.001 instead of 0 , because a random generated
+            // scattered ray might not start flush from the surface
+            // of sphere, and might be a bit below or above the
+            // sphere surface(this happens because of floating point
+            // rounding errors , so its not accurately flush), if
+            // its below, then it immediately hits the
+            //  sphere again, to avoid this , we are giving some min
+            //  value of t that the t has to be greater than,
+            // why we avoid this? , because it keeps hitting within
+            // the sphere, and then the outside of the sphere from
+            // where this supposed ray inside sphere was a
+            // scattering from , gets a dark color, a black spot,
+            // as it keeps hitting within the walls of the sphere, this is knows as shadow acne
+            return background;
 
-			ray scattered;
-			color attenuation;
-			color color_from_emission = rec.mat -> emitted(rec.u, rec.v, rec.p);
-
-			if(!rec.mat->scatter(r, rec, attenuation, scattered))
-                            // base class of material has false as default return
-                            // for this "scatter" function and light materials dont
-                            // have a scatter function,
-                            // so they return false by default
-                            return color_from_emission;
-
-                        // if the ray hit some other surface, then this ray
-                        // color is attenuation i.e. how much light it reflects
-                        // in each color * ray color of ray of
-                        //  light from the surface that is coming to this spot
-                        //  from other place, (that is why we send a ray in that
-                        // directoin getting to know the color of ray coming
-                        // from that source, or surface, or whatever it is that the ray is coming from)
-			color color_from_scatter = attenuation * ray_color(scattered, depth-1, world);
-                        // default return for "emitted" function is 0,0,0 i.e.
-                        // black,and non light source materials dont have a
-                        // emitted function call overridden, hence they return
-                        // the default i.e. black, so color_from_scatter +
-                        // color_from_emission for surfaces that arent light
-                        // sources is just equal to color_from_scatter unless
-                        // the material has both of them overridden
-			return color_from_emission + color_from_scatter;
+        ray scattered;
+        color attenuation;
+        double pdf_value;
+        scatter_record srec;
+        color color_from_emission = rec.mat->emitted(r, rec, rec.u, rec.v, rec.p);
 
 
-                        // vec3 direction = random_on_hemisphere(rec.normal);
+        if (!rec.mat->scatter(r, rec, srec))
+            // base class of material has false as default return
+            // for this "scatter" function and light materials dont
+            // have a scatter function,
+            // so they return false by default
+            return color_from_emission;
 
-                        // this ensure lambertian spheres distribution which is
-                        // close to how "diffuse" materials usually scatter
-                        // light, rather than uniformly in any direction ,
-                        // its more likely , in direction near to the normal of the point of intersection
-			// vec3 direction = rec.normal + random_unit_vector();
-                        // the 0.5 is for the color, a gray color, we are
-                        // telling that gray absorbes only
-                        //  .5 of the light that hits it, (thats why its gray),(thats how physics work)
-			// return 0.5 * ray_color(ray(rec.p,direction), depth-1, world);
+        if (srec.skip_pdf) {
+            return srec.attenuation * ray_color(srec.skip_pdf_ray, depth-1, world, lights);
+        }
+
+        // pdf for sampling a random light source
+        auto light_ptr = make_shared<hittable_pdf>(lights, rec.p);
+        // mixed with random scatter
+        mixture_pdf p(light_ptr, srec.pdf_ptr);
+
+        scattered = ray(rec.p, p.generate(), r.time());
+        pdf_value = p.value(scattered.direction());
+
+        double scattering_pdf = rec.mat->scattering_pdf(r, rec, scattered);
+
+        color sample_color = ray_color(scattered, depth-1, world, lights);
+        color color_from_scatter =
+            (srec.attenuation * scattering_pdf * sample_color) / pdf_value;
+
+        return color_from_emission + color_from_scatter;
 
 
-			//code never reaches here now//
-			//was used to send a gradient simulating sky whenever ray didnt hit anything
-			vec3 unit_direction = unit_vector(r.direction());
-			auto a=0.5*(unit_direction.y()+1.0);
-			return (1.0-a)*color(1.0,1.0,1.0) + a*color(0.5,0.7,1.0);
-		}
+        //code never reaches here now//
+        //was used to send a gradient simulating sky whenever ray didnt hit anything
+        // vec3 unit_direction = unit_vector(r.direction());
+        // auto a=0.5*(unit_direction.y()+1.0);
+        // return (1.0-a)*color(1.0,1.0,1.0) + a*color(0.5,0.7,1.0);
+    }
 };
 
 

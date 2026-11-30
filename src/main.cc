@@ -238,16 +238,20 @@ void cornell_box() {
     box1 = make_shared<translate>(box1, vec3(265, 0, 295));
     world.add(box1);
 
-    shared_ptr<hittable> box2 = box(point3(0,0,0), point3(165,165,165), white);
-    box2 = make_shared<rotate_y>(box2,-18);
-    box2 = make_shared<translate>(box2, vec3(130,0,65));
-    world.add(box2);
+    // shared_ptr<hittable> box2 = box(point3(0,0,0), point3(165,165,165), white);
+    // box2 = make_shared<rotate_y>(box2,-18);
+    // box2 = make_shared<translate>(box2, vec3(130,0,65));
+    // world.add(box2);
+
+    auto glass = make_shared<dielectric>(1.5);
+    world.add(make_shared<sphere>(point3(190,90,190), 90, glass));
+
 
     camera cam;
 
     cam.aspect_ratio = 1.0;
     cam.image_width = 600;
-    cam.samples_per_pixel = 200;
+    cam.samples_per_pixel = 1000;
     cam.max_depth = 50;
 
     cam.vfov = 40;
@@ -257,6 +261,7 @@ void cornell_box() {
     cam.background = color(0,0,0);
 
     cam.defocus_angle = 0;
+
 
     cam.render(world);
 }
@@ -577,6 +582,7 @@ int main(int argc, char* argv[]){
     bool flash = false;
     char* filename;
     camera cam;
+    int thread_count = 1;
 
     for (int i = 1; i < argc; i++) {
         std::string_view arg = argv[i];
@@ -664,6 +670,10 @@ int main(int argc, char* argv[]){
             flash = true;
         }
 
+        else if (arg == "--threads") {
+            thread_count = std::atoi(argv[++i]);
+        }
+
         else {
             std::cerr << "Invalid argument: " << argv[i];
         }
@@ -688,7 +698,7 @@ int main(int argc, char* argv[]){
 
         gltf2_close(model);
 
-        cam.render(world,8);
+        cam.render(world,thread_count);
     }
 
     return 0;
