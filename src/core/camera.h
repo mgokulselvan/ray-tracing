@@ -42,6 +42,7 @@ public:
         for (const auto &light : world.lights) {
             lights.add(light);
         }
+        std::cerr << lights.objects.size() << " Lights\n";
 
         for(int j = 0; j < image_height; j++){
             std::clog << "\rScanlines remaining: " <<(image_height - j) <<  ' ' << std:: flush;
@@ -111,6 +112,7 @@ public:
         for (const auto &light : world.lights) {
             lights.add(light);
         }
+        std::cerr << lights.objects.size() << " Lights\n";
 
         scanlines = image_height;
         std::vector<std::thread> workers;

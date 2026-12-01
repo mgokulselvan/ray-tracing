@@ -251,7 +251,7 @@ void cornell_box() {
 
     cam.aspect_ratio = 1.0;
     cam.image_width = 600;
-    cam.samples_per_pixel = 1000;
+    cam.samples_per_pixel = 10;
     cam.max_depth = 50;
 
     cam.vfov = 40;
@@ -626,7 +626,8 @@ int main(int argc, char* argv[]){
 
         // camera opt (overrides imported cam)
         else if (arg == "--cam") {
-            while (1) {
+            bool camopts = true;
+            while (camopts) {
                 std::string_view opt = argv[++i];
 
                 if (opt == "default") {
@@ -634,13 +635,12 @@ int main(int argc, char* argv[]){
                     cam.image_width = 600;
                     cam.samples_per_pixel = 10;
                     cam.max_depth = 50;
-                    cam.background = color(0,0,0);
                     cam.defocus_angle = 0;
                     cam.vfov = 40;
-                    cam.lookfrom = point3(8,7,5);
-                    cam.lookat = point3(0,0,0);
-                    cam.vup = vec3(0,1,0);
-                    cam.background = color(0,0,0);
+                    // cam.lookfrom = point3(8,7,5);
+                    // cam.lookat = point3(0,0,0);
+                    // cam.vup = vec3(0,1,0);
+                    // cam.background = color(0,0,0);
                 } else if (opt == "spp") {
                     cam.samples_per_pixel = std::stoi(argv[++i]);
                 } else if (opt == "ar") {
@@ -660,9 +660,10 @@ int main(int argc, char* argv[]){
                     float c = std::stof(argv[++i]);
                     cam.lookat = point3(a,b,c);
                 } else {
-                    break;
+                    camopts = false;
                 }
             }
+            i--;
         }
 
         // add light behind camera opt

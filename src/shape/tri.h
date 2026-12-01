@@ -38,6 +38,11 @@ public:
         if (z.size() < delta) z = z.expand(delta);
 
         bbox = aabb(x, y, z);
+
+        vec3 BA = b - a;
+        vec3 CA = c - a;
+        vec3 BAxCA = cross(BA, CA);
+        area = 0.5 * BAxCA.length();
     }
 
     bool is_emissive() const override {
@@ -91,8 +96,34 @@ public:
 
     aabb bounding_box() const override { return bbox; }
 
+    double pdf_value(const point3& origin, const vec3& direction) const override {
+        hit_record rec;
+        if (!this->hit(ray(origin, direction), interval(0.001, infinity), rec))
+            return 0;
+
+        auto distance_squared = rec.t * rec.t * direction.length_squared();
+        auto cosine = std::fabs(dot(direction, rec.normal) / direction.length());
+
+        return distance_squared / (cosine * area);
+    }
+
+    vec3 random(const point3& origin) const override {
+        double r1 = random_double();
+        double r2 = random_double();
+
+        if (r1 + r2 > 1.0) {
+            r1 = 1.0 - r1;
+            r2 = 1.0 - r2;
+        }
+
+        point3 p = a + r1 * (b - a) + r2 * (c - a);
+
+        return p - origin;
+    }
+
 private:
     point3 a, b, c;
+    double area;
     aabb bbox;
 
 };

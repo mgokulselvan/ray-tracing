@@ -196,8 +196,8 @@ public:
 color emitted(const ray& r_in, const hit_record& rec, double u, double v, const point3& p)
     const override {
         //u and v are the texture mapping coordinates, i.e. 2d coordinates that tell the position of the point within the object(not the 3d vector space, but the object), and if we just refer to its color in the texture , it returns the color at that point in the texture which is the light source color
-        if (!rec.front_face)
-            return color(0,0,0);
+        // if (!rec.front_face)
+        //     return color(0,0,0);
         return tex->value(u, v, p);
     }
 
