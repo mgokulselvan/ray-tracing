@@ -18,14 +18,14 @@
 #include "reader/gltf2.h"
 
 //PPM - R G B as values form 0 to 255 , \n at the end of a line, a group of 3 numbers make one pixel
-void bouncing_spheres(){
+void bouncing_spheres(hittable_list* world, camera* cam){
 
     // Za Warudo 
-    hittable_list world;//world of "ray" hittable objects
+    // hittable_list world;//world of "ray" hittable objects
 	
     auto checker = make_shared<checker_texture>(0.32,color(.2,.3,.1), color(.9,.9,.9));
     //auto ground_material = make_shared<lambertian>(color(0.5, 0.5, 0.5));
-    world.add(make_shared<sphere>(point3(0, -1000, 0), 1000, make_shared<lambertian>(checker)));
+    world->add(make_shared<sphere>(point3(0, -1000, 0), 1000, make_shared<lambertian>(checker)));
 
     for(int a = -11; a< 11; a++){
         for(int b = -11; b < 11; b++){
@@ -40,122 +40,107 @@ void bouncing_spheres(){
                     auto albedo = color::random() * color::random();
                     auto center2 = center + vec3(0, random_double(0,0.5), 0);
                     sphere_material = make_shared<lambertian>(albedo);
-                    world.add(make_shared<sphere>(center, center2, 0.2, sphere_material));
+                    world->add(make_shared<sphere>(center, center2, 0.2, sphere_material));
                 } else if(choose_mat < 0.95) {
                     //metal 
                     auto albedo = color::random(0.5, 1);
                     auto fuzz = random_double(0, 0.5);
                     sphere_material = make_shared<metal>(albedo, fuzz);
-                    world.add(make_shared<sphere>(center, 0.2, sphere_material));
+                    world->add(make_shared<sphere>(center, 0.2, sphere_material));
                 } else {
                     //glass
                     sphere_material = make_shared<dielectric>(1.5);
-                    world.add(make_shared<sphere>(center, 0.2, sphere_material));
+                    world->add(make_shared<sphere>(center, 0.2, sphere_material));
                 }
             }
         }
     }
 
     auto material1 = make_shared<dielectric>(1.5);
-    world.add(make_shared<sphere>(point3(0,1,0),1.0,material1));
+    world->add(make_shared<sphere>(point3(0,1,0),1.0,material1));
 
     auto material2 = make_shared<lambertian>(color(0.4, 0.2, 0.1));
-    world.add(make_shared<sphere>(point3(-4, 1, 0), 1.0, material2));
+    world->add(make_shared<sphere>(point3(-4, 1, 0), 1.0, material2));
 
     auto material3 = make_shared<metal>(color(0.7, 0.6, 0.5), 0.0);
-    world.add(make_shared<sphere>(point3(4,1,0), 1.0, material3));
+    world->add(make_shared<sphere>(point3(4,1,0), 1.0, material3));
 
-    world = hittable_list(make_shared<bvh_node>(world));//converting the list of hittable objects to a tree of bounding boxes
-    camera cam;
+    // world = hittable_list(make_shared<bvh_node>(world));//converting the list of hittable objects to a tree of bounding boxes
+    cam->aspect_ratio = 16.0 / 9.0;
+    cam->image_width = 400;
+    cam->samples_per_pixel = 100;
+    cam->max_depth = 50;
+    cam->vfov = 20;
+    cam->lookfrom = point3(13,2,3);
+    cam->lookat = point3(0,0,0);
+    cam->vup = vec3(0,1,0);
+    cam->background = color(0.70, 0.80, 1.00);
 
-    cam.aspect_ratio = 16.0 / 9.0;
-    cam.image_width = 400;
-    cam.samples_per_pixel = 100;
-    cam.max_depth = 50;
-    cam.vfov = 20;
-    cam.lookfrom = point3(13,2,3);
-    cam.lookat = point3(0,0,0);
-    cam.vup = vec3(0,1,0);
-    cam.background = color(0.70, 0.80, 1.00);
-
-    cam.defocus_angle = 0.6;
-    cam.focus_dist = 10.0;
-
-    cam.render(world);
+    cam->defocus_angle = 0.6;
+    cam->focus_dist = 10.0;
 }
 
-void checkered_spheres() {
-    hittable_list world;
+void checkered_spheres(hittable_list* world, camera* cam) {
 
     auto checker = make_shared<checker_texture>(0.32, color(.2, .3, .1), color(.9, .9, .9));
 
-    world.add(make_shared<sphere>(point3(0, -10, 0), 10, make_shared<lambertian>(checker)));
-    world.add(make_shared<sphere>(point3(0, 10, 0), 10, make_shared<lambertian>(checker)));
+    world->add(make_shared<sphere>(point3(0, -10, 0), 10, make_shared<lambertian>(checker)));
+    world->add(make_shared<sphere>(point3(0, 10, 0), 10, make_shared<lambertian>(checker)));
 
-    camera cam;
-    cam.aspect_ratio = 16.0 / 9.0;
-    cam.image_width = 400;
-    cam.samples_per_pixel = 100;
-    cam.max_depth = 50;
-    cam.vfov = 20;
-    cam.lookfrom = point3(13,2,3);
-    cam.lookat = point3(0,0,0);
-    cam.vup = vec3(0,1,0);
-    cam.background = color(0.70, 0.80, 1.00);
+    cam->aspect_ratio = 16.0 / 9.0;
+    cam->image_width = 400;
+    cam->samples_per_pixel = 100;
+    cam->max_depth = 50;
+    cam->vfov = 20;
+    cam->lookfrom = point3(13,2,3);
+    cam->lookat = point3(0,0,0);
+    cam->vup = vec3(0,1,0);
+    cam->background = color(0.70, 0.80, 1.00);
 
-    cam.defocus_angle = 0;
-
-    cam.render(world);
+    cam->defocus_angle = 0;
 }
 
-void earth() {
+void earth(hittable_list* world, camera* cam) {
     auto earth_texture = make_shared<image_texture>("earthmap.jpg");
     auto earth_surface = make_shared<lambertian>(earth_texture);
     auto globe = make_shared<sphere>(point3(0,0,0), 2, earth_surface);
 
-    camera cam;
+    world->add(globe);
 
-    cam.aspect_ratio = 16.0 / 9.0;
-    cam.image_width = 400;
-    cam.samples_per_pixel = 100;
-    cam.max_depth = 50;
-    cam.vfov = 20;
-    cam.lookfrom = point3(0,0,12);
-    cam.lookat = point3(0,0,0);
-    cam.vup = vec3(0,1,0);
-    cam.background = color(0.70, 0.80, 1.00);
+    cam->aspect_ratio = 16.0 / 9.0;
+    cam->image_width = 400;
+    cam->samples_per_pixel = 100;
+    cam->max_depth = 50;
+    cam->vfov = 20;
+    cam->lookfrom = point3(0,0,12);
+    cam->lookat = point3(0,0,0);
+    cam->vup = vec3(0,1,0);
+    cam->background = color(0.70, 0.80, 1.00);
 
-    cam.defocus_angle = 0;
+    cam->defocus_angle = 0;
 
-    cam.render(hittable_list(globe));//instanciating a hittable list only with one object (one of the constructors in hittable_list)
+    // cam->render(hittable_list(globe));//instanciating a hittable list only with one object (one of the constructors in hittable_list)
 }
 
-void perlin_spheres() {
-    hittable_list world;
+void perlin_spheres(hittable_list* world, camera* cam) {
     auto pertext = make_shared<noise_texture>(5);
-    world.add(make_shared<sphere>(point3(0,-1000,0), 1000, make_shared<lambertian>(pertext)));
-    world.add(make_shared<sphere>(point3(0,2,0), 2, make_shared<lambertian>(pertext)));
+    world->add(make_shared<sphere>(point3(0,-1000,0), 1000, make_shared<lambertian>(pertext)));
+    world->add(make_shared<sphere>(point3(0,2,0), 2, make_shared<lambertian>(pertext)));
 
-    camera cam;
+    cam->aspect_ratio = 16.0 / 9.0;
+    cam->image_width = 400;
+    cam->samples_per_pixel = 100;
+    cam->max_depth = 50;
+    cam->vfov = 20;
+    cam->lookfrom = point3(13,2,3);
+    cam->lookat = point3(0,0,0);
+    cam->vup = vec3(0,1,0);
+    cam->background = color(0.70, 0.80, 1.00);
 
-    cam.aspect_ratio = 16.0 / 9.0;
-    cam.image_width = 400;
-    cam.samples_per_pixel = 100;
-    cam.max_depth = 50;
-    cam.vfov = 20;
-    cam.lookfrom = point3(13,2,3);
-    cam.lookat = point3(0,0,0);
-    cam.vup = vec3(0,1,0);
-    cam.background = color(0.70, 0.80, 1.00);
-
-    cam.defocus_angle = 0;
-
-    cam.render(world);
+    cam->defocus_angle = 0;
 }
 
-void quads() {
-    hittable_list world;
-
+void quads(hittable_list* world, camera* cam) {
     //Materials
     auto left_red = make_shared<lambertian>(color(1.0, 0.2, 0.2));
     auto back_green = make_shared<lambertian>(color(0.2, 1.0, 0.2));
@@ -164,122 +149,110 @@ void quads() {
     auto lower_teal = make_shared<lambertian>(color(0.2, 0.8, 0.8));
 
     //quads
-    world.add(make_shared<quad>(point3(-3,-2,5), vec3(0,0,-4), vec3(0,4,0), left_red));
-    world.add(make_shared<quad>(point3(-2,-2,0), vec3(4,0,0), vec3(0,4,0), back_green));
-    world.add(make_shared<quad>(point3(3,-2,1), vec3(0,0,4), vec3(0,4,0), right_blue));
-    world.add(make_shared<quad>(point3(-2,3,1), vec3(4,0,0), vec3(0,0,4), upper_orange));
-    world.add(make_shared<quad>(point3(-2,-3,5), vec3(4,0,0), vec3(0,0,-4), lower_teal));
+    world->add(make_shared<quad>(point3(-3,-2,5), vec3(0,0,-4), vec3(0,4,0), left_red));
+    world->add(make_shared<quad>(point3(-2,-2,0), vec3(4,0,0), vec3(0,4,0), back_green));
+    world->add(make_shared<quad>(point3(3,-2,1), vec3(0,0,4), vec3(0,4,0), right_blue));
+    world->add(make_shared<quad>(point3(-2,3,1), vec3(4,0,0), vec3(0,0,4), upper_orange));
+    world->add(make_shared<quad>(point3(-2,-3,5), vec3(4,0,0), vec3(0,0,-4), lower_teal));
 
-    camera cam;
+    cam->aspect_ratio = 1.0;
+    cam->image_width = 400;
+    cam->samples_per_pixel = 100;
+    cam->max_depth = 50;
 
-    cam.aspect_ratio = 1.0;
-    cam.image_width = 400;
-    cam.samples_per_pixel = 100;
-    cam.max_depth = 50;
+    cam->vfov = 80;
+    cam->lookfrom = point3(0,0,9);
+    cam->lookat = point3(0,0,0);
+    cam->vup = vec3(0,1,0);
+    cam->background = color(0.70, 0.80, 1.00);
 
-    cam.vfov = 80;
-    cam.lookfrom = point3(0,0,9);
-    cam.lookat = point3(0,0,0);
-    cam.vup = vec3(0,1,0);
-    cam.background = color(0.70, 0.80, 1.00);
+    cam->defocus_angle = 0;
 
-    cam.defocus_angle = 0;
-
-    cam.render(world);
+    // cam->render(world);
 
 }
 
-void simple_light() {
-    hittable_list world;
-
+void simple_light(hittable_list* world, camera* cam) {
     auto pertext = make_shared<noise_texture>(4);
-    world.add(make_shared<sphere>(point3(0, -1000, 0), 1000, make_shared<lambertian>(pertext)));
-    world.add(make_shared<sphere>(point3(0, 2, 0), 2, make_shared<lambertian>(pertext)));
+    world->add(make_shared<sphere>(point3(0, -1000, 0), 1000, make_shared<lambertian>(pertext)));
+    world->add(make_shared<sphere>(point3(0, 2, 0), 2, make_shared<lambertian>(pertext)));
 
     auto difflight  = make_shared<diffuse_light>(color(4,4,4));
-    world.add(make_shared<quad>(point3(3,1,-2), vec3(2,0,0), vec3(0,2,0), difflight));
+    world->add(make_shared<quad>(point3(3,1,-2), vec3(2,0,0), vec3(0,2,0), difflight));
 
-    camera cam;
+    cam->aspect_ratio = 16.0 / 9.0;
+    cam->image_width = 400;
+    cam->samples_per_pixel = 100;
+    cam->max_depth = 50;
 
-    cam.aspect_ratio = 16.0 / 9.0;
-    cam.image_width = 400;
-    cam.samples_per_pixel = 100;
-    cam.max_depth = 50;
+    cam->vfov = 20;
+    cam->lookfrom = point3(26,3,6);
+    cam->lookat = point3(0,2,0);
+    cam->vup = vec3(0,1,0);
+    cam->background = color(0,0,0);
 
-    cam.vfov = 20;
-    cam.lookfrom = point3(26,3,6);
-    cam.lookat = point3(0,2,0);
-    cam.vup = vec3(0,1,0);
-    cam.background = color(0,0,0);
+    cam->defocus_angle = 0;
 
-    cam.defocus_angle = 0;
-
-    cam.render(world);
+    // cam->render(world);
 
 }
 
-void cornell_box() {
-    hittable_list world;
-
+void cornell_box(hittable_list* world, camera* cam) {
     auto red = make_shared<lambertian>(color(.65, .05, .05));
     auto white = make_shared<lambertian>(color(.73, .73, .73));
     auto green = make_shared<lambertian>(color(.12, .45, .15));
     auto light = make_shared<diffuse_light>(color(15, 15, 15));
 
-    world.add(make_shared<quad>(point3(555,0,0), vec3(0,555,0), vec3(0,0,555), green));
-    world.add(make_shared<quad>(point3(0,0,0), vec3(0,555,0), vec3(0,0,555), red));
-    world.add(make_shared<quad>(point3(343,554,332), vec3(-130,0,0), vec3(0,0,-105), light));
-    world.add(make_shared<quad>(point3(0,0,0), vec3(555,0,0), vec3(0,0,555), white));
-    world.add(make_shared<quad>(point3(555,555,555), vec3(-555,0,0), vec3(0,0,-555), white));
-    world.add(make_shared<quad>(point3(0,0,555), vec3(555,0,0), vec3(0,555,0), white));
+    world->add(make_shared<quad>(point3(555,0,0), vec3(0,555,0), vec3(0,0,555), green));
+    world->add(make_shared<quad>(point3(0,0,0), vec3(0,555,0), vec3(0,0,555), red));
+    world->add(make_shared<quad>(point3(343,554,332), vec3(-130,0,0), vec3(0,0,-105), light));
+    world->add(make_shared<quad>(point3(0,0,0), vec3(555,0,0), vec3(0,0,555), white));
+    world->add(make_shared<quad>(point3(555,555,555), vec3(-555,0,0), vec3(0,0,-555), white));
+    world->add(make_shared<quad>(point3(0,0,555), vec3(555,0,0), vec3(0,555,0), white));
 
     shared_ptr<hittable> box1 = box(point3(0,0,0), point3(165,330,165), white);
     box1 = make_shared<rotate_y>(box1,15);
     box1 = make_shared<translate>(box1, vec3(265, 0, 295));
-    world.add(box1);
+    world->add(box1);
 
     // shared_ptr<hittable> box2 = box(point3(0,0,0), point3(165,165,165), white);
     // box2 = make_shared<rotate_y>(box2,-18);
     // box2 = make_shared<translate>(box2, vec3(130,0,65));
-    // world.add(box2);
+    // world->add(box2);
 
     auto glass = make_shared<dielectric>(1.5);
-    world.add(make_shared<sphere>(point3(190,90,190), 90, glass));
+    world->add(make_shared<sphere>(point3(190,90,190), 90, glass));
 
 
-    camera cam;
+    cam->aspect_ratio = 1.0;
+    cam->image_width = 600;
+    cam->samples_per_pixel = 10;
+    cam->max_depth = 50;
 
-    cam.aspect_ratio = 1.0;
-    cam.image_width = 600;
-    cam.samples_per_pixel = 10;
-    cam.max_depth = 50;
+    cam->vfov = 40;
+    cam->lookfrom = point3(278,278,-800);
+    cam->lookat = point3(278,278,0);
+    cam->vup = vec3(0,1,0);
+    cam->background = color(0,0,0);
 
-    cam.vfov = 40;
-    cam.lookfrom = point3(278,278,-800);
-    cam.lookat = point3(278,278,0);
-    cam.vup = vec3(0,1,0);
-    cam.background = color(0,0,0);
-
-    cam.defocus_angle = 0;
+    cam->defocus_angle = 0;
 
 
-    cam.render(world);
+    // cam->render(world);
 }
 
-void cornelle_smoke() {
-    hittable_list world;
-
+void cornelle_smoke(hittable_list* world, camera* cam) {
     auto red = make_shared<lambertian>(color(.65, .05, .05));
     auto white = make_shared<lambertian>(color(.73, .73, .73));
     auto green = make_shared<lambertian>(color(.12, .45, .15));
     auto light = make_shared<diffuse_light>(color(7, 7, 7));
 
-    world.add(make_shared<quad>(point3(555,0,0), vec3(0,555,0), vec3(0,0,555),green ));
-    world.add(make_shared<quad>(point3(0,0,0), vec3(0,555,0), vec3(0,0,555),red ));
-    world.add(make_shared<quad>(point3(113,554,127), vec3(330,0,0), vec3(0,0,305),light ));
-    world.add(make_shared<quad>(point3(0,555,0), vec3(555,0,0), vec3(0,0,555),white ));
-    world.add(make_shared<quad>(point3(0,0,0), vec3(555,0,0), vec3(0,0,555),white ));
-    world.add(make_shared<quad>(point3(0,0,555), vec3(555,0,0), vec3(0,555,0),white ));
+    world->add(make_shared<quad>(point3(555,0,0), vec3(0,555,0), vec3(0,0,555),green ));
+    world->add(make_shared<quad>(point3(0,0,0), vec3(0,555,0), vec3(0,0,555),red ));
+    world->add(make_shared<quad>(point3(113,554,127), vec3(330,0,0), vec3(0,0,305),light ));
+    world->add(make_shared<quad>(point3(0,555,0), vec3(555,0,0), vec3(0,0,555),white ));
+    world->add(make_shared<quad>(point3(0,0,0), vec3(555,0,0), vec3(0,0,555),white ));
+    world->add(make_shared<quad>(point3(0,0,555), vec3(555,0,0), vec3(0,555,0),white ));
 
     shared_ptr<hittable> box1 = box(point3(0,0,0), point3(165,330,165), white);
     box1 = make_shared<rotate_y>(box1, 15);
@@ -289,30 +262,28 @@ void cornelle_smoke() {
     box2 = make_shared<rotate_y>(box2, -18);
     box2 = make_shared<translate>(box2, vec3(130,0,165));
 
-    world.add(make_shared<constant_medium>(box1, 0.01, color(0,0,0)));
-    world.add(make_shared<constant_medium>(box2, 0.01, color(1,1,1)));
+    world->add(make_shared<constant_medium>(box1, 0.01, color(0,0,0)));
+    world->add(make_shared<constant_medium>(box2, 0.01, color(1,1,1)));
 
 
-    camera cam;
+    cam->aspect_ratio = 1.0;
+    cam->image_width = 600;
+    cam->samples_per_pixel = 5000;
+    cam->max_depth = 50;
 
-    cam.aspect_ratio = 1.0;
-    cam.image_width = 600;
-    cam.samples_per_pixel = 5000;
-    cam.max_depth = 50;
+    cam->vfov = 40;
+    cam->lookfrom = point3(278,278,-800);
+    cam->lookat = point3(278,278,0);
+    cam->vup = vec3(0,1,0);
+    cam->background = color(0,0,0);
 
-    cam.vfov = 40;
-    cam.lookfrom = point3(278,278,-800);
-    cam.lookat = point3(278,278,0);
-    cam.vup = vec3(0,1,0);
-    cam.background = color(0,0,0);
+    cam->defocus_angle = 0;
 
-    cam.defocus_angle = 0;
-
-    cam.render(world);
+    // cam.render(world);
 }
 
 
-void book2_final(int image_width, int samples_per_pixel, int max_depth) {
+void book2_final(hittable_list* world, camera* cam, int image_width, int samples_per_pixel, int max_depth) {
     hittable_list boxes1;
     auto ground = make_shared<lambertian>(color(0.48, 0.83, 0.53));
 
@@ -332,31 +303,29 @@ void book2_final(int image_width, int samples_per_pixel, int max_depth) {
         }
     }
 
-    hittable_list world;
-
-    world.add(make_shared<bvh_node>(boxes1));
+    world->add(make_shared<bvh_node>(boxes1));
 
     auto light = make_shared<diffuse_light>(color(7,7,7));
-    world.add(make_shared<quad>(point3(123,554,147), vec3(300,0,0), vec3(0,0,265), light));
+    world->add(make_shared<quad>(point3(123,554,147), vec3(300,0,0), vec3(0,0,265), light));
 
     auto center1 = point3(400,400,200);
     auto center2 = center1 + vec3(30,0,0);
     auto sphere_material = make_shared<lambertian>(color(0.7, 0.3, 0.1));
-    world.add(make_shared<sphere>(center1, center2, 50, sphere_material));
+    world->add(make_shared<sphere>(center1, center2, 50, sphere_material));
 
-    world.add(make_shared<sphere>(point3(260,250,45), 50, make_shared<dielectric>(1.5)));
-    world.add(make_shared<sphere>(point3(0,150,145), 50, make_shared<metal>(color(0.8,0.8,0.9), 1.0)));
+    world->add(make_shared<sphere>(point3(260,250,45), 50, make_shared<dielectric>(1.5)));
+    world->add(make_shared<sphere>(point3(0,150,145), 50, make_shared<metal>(color(0.8,0.8,0.9), 1.0)));
 
     auto boundary = make_shared<sphere>(point3(360,150,145), 70, make_shared<dielectric>(1.5));
-    world.add(boundary);
-    world.add(make_shared<constant_medium>(boundary,0.2, color(0.2,0.4,0.9)));
+    world->add(boundary);
+    world->add(make_shared<constant_medium>(boundary,0.2, color(0.2,0.4,0.9)));
     boundary = make_shared<sphere>(point3(0,0,0), 5000, make_shared<dielectric>(1.5));
-    world.add(make_shared<constant_medium>(boundary, 0.0001, color(1,1,1)));
+    world->add(make_shared<constant_medium>(boundary, 0.0001, color(1,1,1)));
 
     auto emat = make_shared<lambertian>(make_shared<image_texture>("earthmap.jpg"));
-    world.add(make_shared<sphere>(point3(400,200,400), 100, emat));
+    world->add(make_shared<sphere>(point3(400,200,400), 100, emat));
     auto pertext = make_shared<noise_texture>(0.2);
-    world.add(make_shared<sphere>(point3(220,280,300), 80, make_shared<lambertian>(pertext)));
+    world->add(make_shared<sphere>(point3(220,280,300), 80, make_shared<lambertian>(pertext)));
 
     hittable_list boxes2;
     auto white = make_shared<lambertian>(color(.73, .73, .73));
@@ -365,37 +334,34 @@ void book2_final(int image_width, int samples_per_pixel, int max_depth) {
         boxes2.add(make_shared<sphere>(point3::random(0,165),10,white));
     }
 
-    world.add(make_shared<translate>(make_shared<rotate_y>(make_shared<bvh_node>(boxes2), 15), vec3(-199, 270, 395)));
+    world->add(make_shared<translate>(make_shared<rotate_y>(make_shared<bvh_node>(boxes2), 15), vec3(-199, 270, 395)));
 
-    camera cam;
-    cam.aspect_ratio = 1.0;
-    cam.image_width = image_width;
-    cam.samples_per_pixel = samples_per_pixel;
-    cam.max_depth = max_depth;
-    cam.background = color(0,0,0);
+    cam->aspect_ratio = 1.0;
+    cam->image_width = image_width;
+    cam->samples_per_pixel = samples_per_pixel;
+    cam->max_depth = max_depth;
+    cam->background = color(0,0,0);
 
-    cam.vfov = 40;
-    cam.lookfrom = point3(478, 278, -600);
-    cam.lookat = point3(278, 278, 0);
-    cam.vup = vec3(0, 1, 0);
-    cam.defocus_angle = 0;
-    cam.render(world);
+    cam->vfov = 40;
+    cam->lookfrom = point3(478, 278, -600);
+    cam->lookat = point3(278, 278, 0);
+    cam->vup = vec3(0, 1, 0);
+    cam->defocus_angle = 0;
+    // cam->render(world);
 }
 
-void cornelle_smoke_multithreading() {
-    hittable_list world;
-
+void cornelle_smoke_multithreading(hittable_list* world, camera* cam) {
     auto red = make_shared<lambertian>(color(.65, .05, .05));
     auto white = make_shared<lambertian>(color(.73, .73, .73));
     auto green = make_shared<lambertian>(color(.12, .45, .15));
     auto light = make_shared<diffuse_light>(color(7, 7, 7));
 
-    world.add(make_shared<quad>(point3(555,0,0), vec3(0,555,0), vec3(0,0,555),green ));
-    world.add(make_shared<quad>(point3(0,0,0), vec3(0,555,0), vec3(0,0,555),red ));
-    world.add(make_shared<quad>(point3(113,554,127), vec3(330,0,0), vec3(0,0,305),light ));
-    world.add(make_shared<quad>(point3(0,555,0), vec3(555,0,0), vec3(0,0,555),white ));
-    world.add(make_shared<quad>(point3(0,0,0), vec3(555,0,0), vec3(0,0,555),white ));
-    world.add(make_shared<quad>(point3(0,0,555), vec3(555,0,0), vec3(0,555,0),white ));
+    world->add(make_shared<quad>(point3(555,0,0), vec3(0,555,0), vec3(0,0,555),green ));
+    world->add(make_shared<quad>(point3(0,0,0), vec3(0,555,0), vec3(0,0,555),red ));
+    world->add(make_shared<quad>(point3(113,554,127), vec3(330,0,0), vec3(0,0,305),light ));
+    world->add(make_shared<quad>(point3(0,555,0), vec3(555,0,0), vec3(0,0,555),white ));
+    world->add(make_shared<quad>(point3(0,0,0), vec3(555,0,0), vec3(0,0,555),white ));
+    world->add(make_shared<quad>(point3(0,0,555), vec3(555,0,0), vec3(0,555,0),white ));
 
     shared_ptr<hittable> box1 = box(point3(0,0,0), point3(165,330,165), white);
     box1 = make_shared<rotate_y>(box1, 15);
@@ -405,175 +371,26 @@ void cornelle_smoke_multithreading() {
     box2 = make_shared<rotate_y>(box2, -18);
     box2 = make_shared<translate>(box2, vec3(130,0,165));
 
-    world.add(make_shared<constant_medium>(box1, 0.01, color(0,0,0)));
-    world.add(make_shared<constant_medium>(box2, 0.01, color(1,1,1)));
+    world->add(make_shared<constant_medium>(box1, 0.01, color(0,0,0)));
+    world->add(make_shared<constant_medium>(box2, 0.01, color(1,1,1)));
 
 
-    camera cam;
+    cam->aspect_ratio = 1.0;
+    cam->image_width = 600;
+    cam->samples_per_pixel = 100;
+    cam->max_depth = 50;
 
-    cam.aspect_ratio = 1.0;
-    cam.image_width = 600;
-    cam.samples_per_pixel = 100;
-    cam.max_depth = 50;
+    cam->vfov = 40;
+    cam->lookfrom = point3(278,278,-800);
+    cam->lookat = point3(278,278,0);
+    cam->vup = vec3(0,1,0);
+    cam->background = color(0,0,0);
 
-    cam.vfov = 40;
-    cam.lookfrom = point3(278,278,-800);
-    cam.lookat = point3(278,278,0);
-    cam.vup = vec3(0,1,0);
-    cam.background = color(0,0,0);
+    cam->defocus_angle = 0;
 
-    cam.defocus_angle = 0;
-
-    cam.render(world,4);
+    // cam.render(world,4);
 }
 
-void traingle_test_one() {
-    hittable_list world;
-
-    auto red = make_shared<lambertian>(color(.65, .05, .05));
-    auto white = make_shared<lambertian>(color(.73, .73, .73));
-    auto green = make_shared<lambertian>(color(.12, .45, .15));
-    auto light = make_shared<diffuse_light>(color(7, 7, 7));
-
-    world.add(make_shared<quad>(point3(555,0,0), vec3(0,555,0), vec3(0,0,555),green ));
-    world.add(make_shared<quad>(point3(0,0,0), vec3(0,555,0), vec3(0,0,555),red ));
-    world.add(make_shared<quad>(point3(113,554,127), vec3(330,0,0), vec3(0,0,305),light ));
-    world.add(make_shared<quad>(point3(0,555,0), vec3(555,0,0), vec3(0,0,555),white ));
-    world.add(make_shared<quad>(point3(0,0,0), vec3(555,0,0), vec3(0,0,555),white ));
-    world.add(make_shared<quad>(point3(0,0,555), vec3(555,0,0), vec3(0,555,0),white ));
-
-    // Pyramid vertices
-    point3 A(180, 0, 180);
-    point3 B(380, 0, 180);
-    point3 C(380, 0, 380);
-    point3 D(180, 0, 380);
-
-    point3 Apex(280, 200, 280);
-
-    // Base (2 triangles)
-    world.add(make_shared<tri>(A, B, C, red));
-    world.add(make_shared<tri>(A, C, D, red));
-
-    world.add(make_shared<tri>(A, B, Apex, red));
-    world.add(make_shared<tri>(B, C, Apex, green));
-    world.add(make_shared<tri>(C, D, Apex, white));
-    world.add(make_shared<tri>(D, A, Apex, red));
-
-    camera cam;
-
-    cam.aspect_ratio = 1.0;
-    cam.image_width = 600;
-    cam.samples_per_pixel = 10;
-    cam.max_depth = 50;
-
-    cam.vfov = 40;
-    cam.lookfrom = point3(278,278,-800);
-    cam.lookat = point3(278,278,0);
-    cam.vup = vec3(0,1,0);
-    cam.background = color(0,0,0);
-
-    cam.defocus_angle = 0;
-
-    cam.render(world,4);
-}
-
-void gltf2_test() {
-    hittable_list world;
-
-    auto red = make_shared<diffuse_light>(color(5, 0, 0));
-
-    tg3_model* model = gltf2_open("./gltf2s/testone.gltf");
-
-    gltf2_import_into_world(
-                            model,
-                            &world
-                           );
-
-    camera cam;
-
-    cam.aspect_ratio = 1.0;
-    cam.image_width = 600;
-    cam.samples_per_pixel = 10;
-    cam.max_depth = 50;
-    cam.background = color(0,0,0);
-    cam.defocus_angle = 0;
-
-    gltf2_import_camera(*model, &cam);
-
-    gltf2_close(model);
-
-    cam.render(world,4);
-}
-
-void gltf2_test_two() {
-    hittable_list world;
-
-    auto red = make_shared<diffuse_light>(color(5, 0, 0));
-
-    tg3_model* model = gltf2_open("./gltf2s/CesiumMilkTruck.glb");
-
-    gltf2_import_into_world(
-                            model,
-                            &world
-                           );
-
-    camera cam;
-
-    cam.aspect_ratio = 1.0;
-    cam.image_width = 600;
-    cam.samples_per_pixel = 100;
-    cam.max_depth = 50;
-    cam.background = color(0,0,0);
-    cam.defocus_angle = 0;
-
-    cam.vfov = 40;
-    cam.lookfrom = point3(8,7,5);
-    cam.lookat = point3(0,0,0);
-    cam.vup = vec3(0,1,0);
-    cam.background = color(0,0,0);
-
-    gltf2_import_camera(*model, &cam);
-
-    add_light_behind_cam(&world, cam);
-
-    gltf2_close(model);
-
-    cam.render(world,4);
-}
-
-void gltf2_test_three() {
-    hittable_list world;
-
-    tg3_model* model = gltf2_open("./gltf2s/new_dinner_lighting.glb");
-
-    gltf2_import_into_world(
-                            model,
-                            &world
-                           );
-
-    camera cam;
-
-    cam.aspect_ratio = 1.0;
-    cam.image_width = 600;
-    cam.samples_per_pixel = 100;
-    cam.max_depth = 50;
-    cam.background = color(0,0,0);
-    cam.defocus_angle = 0;
-
-    cam.vfov = 40;
-    cam.lookfrom = point3(8,7,5);
-    cam.lookat = point3(0,0,0);
-    cam.vup = vec3(0,1,0);
-    cam.background = color(0,0,0);
-
-    gltf2_import_camera(*model, &cam);
-
-    // add_light_behind_cam(&world, cam);
-
-    gltf2_close(model);
-
-    cam.render(world,8);
-}
 
 int main(int argc, char* argv[]){
 
@@ -582,14 +399,71 @@ int main(int argc, char* argv[]){
     bool flash = false;
     char* filename;
     camera cam;
+    hittable_list world;
     int thread_count = 1;
+
+    if (argc <= 1) {
+        std::cerr << "Not enough options\nUse raytrace --help for more info";
+        return 1;
+    }
 
     for (int i = 1; i < argc; i++) {
         std::string_view arg = argv[i];
 
         if (arg == "--help") {
-            std::cout << "help message";
-            break;
+            std::cout
+                << "Renders a scene into a ppm image. ppm image data is printed "
+                "on to stdout, pipe into a file to save."
+                << "\nUSAGE:\nraytrace [options] > output.ppm" << "\nOPTIONS:"
+                << "\n  --sample [n]: load the nth sample scene, 1 <= n <= 10"
+                << "\n                n = 1 : bouncing spheres"
+                << "\n                    2 : checkered spheres"
+                << "\n                    3 : earth"
+                << "\n                    4 : perlin spheres"
+                << "\n                    5 : quads"
+                << "\n                    6 : simple light"
+                << "\n                    7 : cornell box"
+                << "\n                    8 : cornelle smoke"
+                << "\n                    9 : book2 final"
+                << "\n                    10 : cornelle smoke multithreading"
+                << "\n"
+                << "\n  --gltf2 [gltf/glb file path] : load a scene from a "
+                "gltf/glb file"
+                << "\n"
+                << "\n  --gltf2cam : load camera from the gltf file"
+                << "\n"
+                << "\n  --cam [opt val] : set specific options for the camera"
+                "\n        spp [int] - set the samples per pixel (default=10)"
+                "\n        ar [float] - set the aspect ratio of the camera "
+                "(width/length) (default=1.0)"
+                "\n        width [int] - set the width (in pixels) of the "
+                "camera (default=100)"
+                "\n        bounces [int] - number of times a ray is allowed "
+                "to bounce (reflect) off of surfaces (default=10)"
+                "\n        lookfrom [float] [float] [float] - the 3d coordinates of "
+                "where the camera should be (default=(0,0,0))"
+                "\n        lookat [float] [float] [float] - the 3d coordinates of a "
+                "point the camera should be pointed towards (default=(0,0,-1))"
+                "\n        defocus [float] -  set defocus angle of the camera (default=0)"
+                "\n        vfov [float] -  set fov of the camera (default=90)"
+                "\n        vup [float] [float] [float] - vector pointing 'up' w.r.t. the camera (default=(0,1,0))"
+                "\n        background [float] [float] [float] - rgb colors for background of the scene (default=(0,0,0))"
+                "\n        example - set some example values for each camera "
+                "attribute:"
+                "\n                  ar=1.0, width=600, spp=10, bounces=50, vfov=40"
+                "\n                  lookfrom=(8,7,5), lookat=(0,0,0), defocus=0"
+                "\n                  vup=(0,1,0), background=(0,0,0)"
+                << "\n"
+                << "\n  --flashon : add a light emitting triangle right behind "
+                "the camera"
+                "\n              (to emulate a flash?)"
+                << "\n"
+                << "\n  --threads [n] : number of threads to use for rendering (default=1)"
+                << "\n"
+                << "\n  --help : print this message and exit"
+                << "\n";
+
+            return 0;
         }
 
         else if (arg == "--sample") {
@@ -599,23 +473,25 @@ int main(int argc, char* argv[]){
             }
             int choice = std::stoi(argv[++i]);
             switch(choice) {
-            case 1: bouncing_spheres(); break;
-            case 2: checkered_spheres(); break;
-            case 3: earth(); break;
-            case 4: perlin_spheres(); break;
-            case 5: quads(); break;
-            case 6: simple_light(); break;
-            case 7: cornell_box(); break;
-            case 8:cornelle_smoke(); break;
-            case 9: book2_final(800, 10000, 40); break;
-            case 10: cornelle_smoke_multithreading(); break;
+            case 1: bouncing_spheres(&world, &cam); break;
+            case 2: checkered_spheres(&world, &cam); break;
+            case 3: earth(&world, &cam); break;
+            case 4: perlin_spheres(&world, &cam); break;
+            case 5: quads(&world, &cam); break;
+            case 6: simple_light(&world, &cam); break;
+            case 7: cornell_box(&world, &cam); break;
+            case 8:cornelle_smoke(&world, &cam); break;
+            case 9: book2_final(&world, &cam, 800, 10000, 40); break;
+            case 10: cornelle_smoke_multithreading(&world, &cam); break;
             }
-
-            break;
         }
 
         // gltf2 file import opt
         else if (arg == "--gltf2") {
+            if (i + 1 >= argc) {
+                std::cerr << "Path to gltf/glb file required, --help for more info";
+                return 1;
+            }
             filename = argv[++i];
             gltf2 = true;
         }
@@ -627,20 +503,20 @@ int main(int argc, char* argv[]){
         // camera opt (overrides imported cam)
         else if (arg == "--cam") {
             bool camopts = true;
-            while (camopts) {
+            while (camopts && i+1 < argc) {
                 std::string_view opt = argv[++i];
 
-                if (opt == "default") {
+                if (opt == "example") {
                     cam.aspect_ratio = 1.0;
                     cam.image_width = 600;
                     cam.samples_per_pixel = 10;
                     cam.max_depth = 50;
                     cam.defocus_angle = 0;
                     cam.vfov = 40;
-                    // cam.lookfrom = point3(8,7,5);
-                    // cam.lookat = point3(0,0,0);
-                    // cam.vup = vec3(0,1,0);
-                    // cam.background = color(0,0,0);
+                    cam.lookfrom = point3(8,7,5);
+                    cam.lookat = point3(0,0,0);
+                    cam.vup = vec3(0,1,0);
+                    cam.background = color(0,0,0);
                 } else if (opt == "spp") {
                     cam.samples_per_pixel = std::stoi(argv[++i]);
                 } else if (opt == "ar") {
@@ -659,11 +535,25 @@ int main(int argc, char* argv[]){
                     float b = std::stof(argv[++i]);
                     float c = std::stof(argv[++i]);
                     cam.lookat = point3(a,b,c);
+                } else if (opt == "defocus") {
+                    cam.defocus_angle = std::stof(argv[++i]);
+                } else if (opt == "vfov") {
+                    cam.vfov = std::stof(argv[++i]);
+                } else if (opt == "vup") {
+                    float a = std::stof(argv[++i]);
+                    float b = std::stof(argv[++i]);
+                    float c = std::stof(argv[++i]);
+                    cam.vup = point3(a,b,c);
+                } else if (opt == "background") {
+                    float a = std::stof(argv[++i]);
+                    float b = std::stof(argv[++i]);
+                    float c = std::stof(argv[++i]);
+                    cam.background = color(a,b,c);
                 } else {
                     camopts = false;
                 }
             }
-            i--;
+            // i--;
         }
 
         // add light behind camera opt
@@ -672,16 +562,20 @@ int main(int argc, char* argv[]){
         }
 
         else if (arg == "--threads") {
+            if (i + 1 >= argc) {
+                std::cerr << "Number of threads to use required, --help for more info";
+                return 1;
+            }
             thread_count = std::atoi(argv[++i]);
         }
 
         else {
-            std::cerr << "Invalid argument: " << argv[i];
+            std::cerr << "Invalid argument: " << argv[i] << "\nUse --help for more info";
+            return -1;
         }
     }
 
     if (gltf2) {
-        hittable_list world;
         tg3_model* model = gltf2_open(filename);
 
         gltf2_import_into_world(
@@ -693,14 +587,17 @@ int main(int argc, char* argv[]){
             gltf2_import_camera(*model, &cam);
         }
 
-        if (flash) {
-            add_light_behind_cam(&world, cam);
-        }
-
         gltf2_close(model);
-
-        cam.render(world,thread_count);
     }
+
+    if (flash) {
+        add_light_behind_cam(&world, cam);
+    }
+
+    hittable_list render_world = hittable_list(make_shared<bvh_node>(world));
+    render_world.lights = world.lights;
+
+    cam.render(render_world,thread_count);
 
     return 0;
 }
