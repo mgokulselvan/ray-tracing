@@ -315,7 +315,7 @@ inline void add_light_behind_cam(hittable_list *world, camera cam) {
     point3 b = center + size * right - size * up;
     point3 c = center + size * up;
 
-    auto light = make_shared<diffuse_light>(color(30, 30, 30));
+    auto light = make_shared<diffuse_light>(color(1, 1, 1));
 
     world->add(make_shared<tri>(a, b, c, light));
 }
