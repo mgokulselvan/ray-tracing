@@ -77,6 +77,7 @@ public:
         rec.t = t;
         rec.p = r.at(t);
         rec.mat = mat;
+        rec.object_id = id;
 
         vec3 outward_normal = unit_vector(cross(edge1, edge2));
 
@@ -86,6 +87,12 @@ public:
     }
 
     aabb bounding_box() const override { return bbox; }
+    double surface_area() const override { return 0.5 * cross(b - a, c - a).length(); }
+    shared_ptr<material> get_material() const override { return mat; }
+    point3 vertex_a() const { return a; }
+    point3 vertex_b() const { return b; }
+    point3 vertex_c() const { return c; }
+    vec3 face_normal() const { return unit_vector(cross(b - a, c - a)); }
 
 private:
     point3 a, b, c;

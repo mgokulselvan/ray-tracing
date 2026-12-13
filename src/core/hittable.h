@@ -3,6 +3,7 @@
 
 #include "rtweekend.h"
 #include "../optimize/aabb.h"
+#include <vector>
 
 class material;//just declaring so it doesnt give error, its definition will be here later, if we use include, there will be circular importing 
 
@@ -15,6 +16,7 @@ class hit_record {//for each hit , i.e intersection that a ray makes with the ob
 		double u;//surface coordinates of the ray-object(where the ray hit ON THE OBJECT (point3 p is just overvall position in the 3d vector space)) hit point
 		double v;//surface coordinates of the ray-object hit point, used for texture mapping
 		shared_ptr<material> mat;
+		int object_id = -1; //id of the primitive that was hit (see hittable::id)
 
 		//we are setting so that the surface normal always go away from the surface,so here we are tracking if its front face or not and then making so that surface normal is pointing away from the surface
 		void set_face_normal(const ray& r, const vec3& outward_normal){//if the ray is hitting the front of the surface or back of the surface(front and back with respect to the camera)
@@ -24,10 +26,49 @@ class hit_record {//for each hit , i.e intersection that a ray makes with the ob
 		}
 };
 
+inline int next_object_id() { static int counter = 0; return counter++; }
+
+// Per-object visibility statistics collected by camera::analyze_visible_area.
+// Stored centrally (keyed by object id), not inside the hittable itself:
+// hit() is const and may run on many threads at once.
+struct VisibilityStats {
+	int id = -1;
+	double total_area = 0;        // exact analytic area of the primitive
+	double visible_area = 0;      // true surface area seen by the camera
+	double projected_area = 0;    // visible area projected perpendicular to view rays
+	double lit_visible_area = 0;  // visible area whose direct illumination >= threshold
+	long hits = 0;
+	long front_hits = 0;
+	long back_hits = 0;
+	long clamped_hits = 0;        // hits where cos(angle) was clamped at the floor
+	double depth_sum = 0;
+	double min_depth = infinity;
+	double max_depth = 0;
+};
+
+class hittable;
+
+// A diffuse_light primitive that direct-illumination sampling can use.
+// Currently built from quad and tri lights only (see analysis/visibility.h).
+struct AreaLight {
+	shared_ptr<hittable> object;
+	point3 centroid;
+	vec3 normal; //unit, pointing away from the emitting side
+	double area = 0;
+	color emission;
+};
+
+color estimate_direct_illumination(const point3& x, const vec3& outward_normal,
+		const hittable& world, const std::vector<AreaLight>& lights,
+		int samples_per_light, double time = 0.0);
+
 class hittable {//this is just an interface, meant to have a bunch of classes that inherit this property, thas it
 	public:
+		int id = -1; //unique per primitive; assigned by hittable_list::add or visibility collection
 		virtual ~hittable() = default; // destructor, telling c++ to do it itself
-		
+		virtual double surface_area() const { return 0; } //exact total area; wrappers return their child's
+		virtual shared_ptr<material> get_material() const { return nullptr; }
+
 		virtual bool hit(const ray& r, interval ray_t, hit_record& rec) const = 0; // every class that inherits this class must overwrite this function
 	   //meant to tell if the ray given hits the physical geometric object within the given interval of t
 		virtual aabb bounding_box() const = 0;
@@ -55,6 +96,8 @@ class translate : public hittable {
 		}
 
 		aabb bounding_box() const override { return bbox; }
+		double surface_area() const override { return object->surface_area(); }
+		shared_ptr<hittable> child_object() const { return object; }
 
 	private:
 		shared_ptr<hittable> object;
@@ -136,6 +179,8 @@ class rotate_y : public hittable {
 		}
 
 		aabb bounding_box() const override { return bbox; }
+		double surface_area() const override { return object->surface_area(); }
+		shared_ptr<hittable> child_object() const { return object; }
 
 	private:
 		shared_ptr<hittable> object;

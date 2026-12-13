@@ -15,6 +15,27 @@
 #include "core/vec3.h"
 #include <memory>
 #include "reader/gltf2.h"
+#include "analysis/visibility.h"
+#include <fstream>
+
+static bool g_analyze = false;
+static double g_illumination_threshold = 1.0;
+
+// If analyze mode is on, run visibility analysis and print CSV to stdout
+// instead of rendering. Otherwise render exactly as before.
+void render_or_analyze(camera& cam, const hittable& world) {
+	if (!g_analyze) { cam.render(world); return; }
+	auto prims = collect_primitives(world);
+	auto lights = collect_area_lights(prims);
+	auto stats = cam.analyze_visible_area(world, prims, lights, g_illumination_threshold);
+	std::ofstream md("visibility_summary.md");
+	if (!md) { std::cerr << "ERROR: could not write visibility_summary.md\n"; return; }
+	print_visibility_summary_md(md, stats);
+}
+void render_or_analyze(camera& cam, const hittable& world, int threads) {
+	if (!g_analyze) { cam.render(world, threads); return; }
+	render_or_analyze(cam, world);
+}
 
 //PPM - R G B as values form 0 to 255 , \n at the end of a line, a group of 3 numbers make one pixel
 void bouncing_spheres(){
@@ -80,7 +101,7 @@ void bouncing_spheres(){
 	cam.defocus_angle = 0.6;
 	cam.focus_dist = 10.0;
 
-	cam.render(world);
+	render_or_analyze(cam, world);
 }
 
 void checkered_spheres() {
@@ -104,7 +125,7 @@ void checkered_spheres() {
 
 	cam.defocus_angle = 0;
 
-	cam.render(world);
+	render_or_analyze(cam, world);
 }
 
 void earth() {
@@ -126,7 +147,7 @@ void earth() {
 
 	cam.defocus_angle = 0;
 
-	cam.render(hittable_list(globe));//instanciating a hittable list only with one object (one of the constructors in hittable_list)
+	render_or_analyze(cam, hittable_list(globe));//instanciating a hittable list only with one object (one of the constructors in hittable_list)
 }
 
 void perlin_spheres() {
@@ -149,7 +170,7 @@ void perlin_spheres() {
 
 	cam.defocus_angle = 0;
 
-	cam.render(world);
+	render_or_analyze(cam, world);
 }
 
 void quads() {
@@ -184,7 +205,7 @@ void quads() {
 
 	cam.defocus_angle = 0;
 
-	cam.render(world);
+	render_or_analyze(cam, world);
 
 }
 
@@ -213,7 +234,7 @@ void simple_light() {
 
 	cam.defocus_angle = 0;
 
-	cam.render(world);
+	render_or_analyze(cam, world);
 
 }
 
@@ -257,7 +278,7 @@ void cornell_box() {
 
 	cam.defocus_angle = 0;
 
-	cam.render(world);
+	render_or_analyze(cam, world);
 }
 
 void cornelle_smoke() {
@@ -302,7 +323,7 @@ void cornelle_smoke() {
 
 	cam.defocus_angle = 0;
 
-	cam.render(world);
+	render_or_analyze(cam, world);
 }
 
 
@@ -373,7 +394,7 @@ void book2_final(int image_width, int samples_per_pixel, int max_depth) {
 	cam.lookat = point3(278, 278, 0);
 	cam.vup = vec3(0, 1, 0);
 	cam.defocus_angle = 0;
-	cam.render(world);
+	render_or_analyze(cam, world);
 }
 
 void cornelle_smoke_multithreading() {
@@ -418,7 +439,7 @@ void cornelle_smoke_multithreading() {
 
 	cam.defocus_angle = 0;
 
-	cam.render(world,4);
+	render_or_analyze(cam, world,4);
 }
 
 void traingle_test_one() {
@@ -468,7 +489,7 @@ void traingle_test_one() {
 
 	cam.defocus_angle = 0;
 
-	cam.render(world,4);
+	render_or_analyze(cam, world,4);
 }
 
 void gltf2_test() {
@@ -496,7 +517,7 @@ void gltf2_test() {
 
         gltf2_close(model);
 
-	cam.render(world,4);
+	render_or_analyze(cam, world,4);
 }
 
 void gltf2_test_two() {
@@ -532,7 +553,7 @@ void gltf2_test_two() {
 
         gltf2_close(model);
 
-	cam.render(world,4);
+	render_or_analyze(cam, world,4);
 }
 
 void gltf2_test_three() {
@@ -566,12 +587,21 @@ void gltf2_test_three() {
 
         gltf2_close(model);
 
-	cam.render(world,8);
+	render_or_analyze(cam, world,8);
 }
 
 int main(int argc, char* argv[]){
     int choice = 11;
     if (argc > 1) choice = std::stoi(argv[1]);
+    if (argc > 2) {
+        if (std::string(argv[2]) == "analyze") {
+            g_analyze = true;
+            if (argc > 3) g_illumination_threshold = std::stod(argv[3]);
+        } else {
+            std::cerr << "Usage: " << argv[0] << " [scene 1-14] [analyze [illumination-threshold]]\n";
+            return 1;
+        }
+    }
     switch(choice) {
     case 1: bouncing_spheres(); break;
     case 2: checkered_spheres(); break;

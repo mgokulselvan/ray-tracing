@@ -18,6 +18,7 @@ class hittable_list : public hittable {//used to define a world of objects of wh
 		void clear() { objects.clear(); }
 
 		void add(shared_ptr<hittable> object) {//add new hittable object to the existing world/environment/whatever you wanna call it
+			if (object && object->id < 0) object->id = next_object_id();
 			objects.push_back(object);
 			bbox = aabb(bbox, object->bounding_box());//object (like sphere) has bounding box created on object instantiation, here we are just creating bbox using the previous bbox (of the objects of the hittable_oist before adding this new hittable object) and the bbox of the new object
 		}
@@ -41,6 +42,12 @@ class hittable_list : public hittable {//used to define a world of objects of wh
 		}
 
 		aabb bounding_box() const override { return bbox; }
+
+		double surface_area() const override {
+			double total = 0;
+			for (const auto& object : objects) total += object->surface_area();
+			return total;
+		}
 
 	private:
 		aabb bbox;

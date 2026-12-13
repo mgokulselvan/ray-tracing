@@ -7,6 +7,7 @@
 #include <thread>
 #include <vector>
 #include <functional>
+#include <map>
 
 class camera {
 	public:
@@ -117,6 +118,86 @@ class camera {
 					write_color(std::cout,pixel);
 		}
 
+		// Visibility analysis: cast primary rays only (no bounces, no lights
+		// in the ray path itself) and accumulate, per primitive id, how much
+		// surface each ray represents. Uses a point camera at lookfrom,
+		// fixed ray time 0, regardless of defocus_angle.
+		//   projected patch = d^2 * sub_pixel_solid_angle
+		//   surface patch   = projected / max(|cos angle to normal|, 0.01)
+		// A patch also counts toward lit_visible_area when its direct
+		// illumination (estimate_direct_illumination) reaches the threshold.
+		std::map<int, VisibilityStats> analyze_visible_area(
+				const hittable& world,
+				const std::vector<shared_ptr<hittable>>& primitives,
+				const std::vector<AreaLight>& lights,
+				double illumination_threshold) {
+			if (samples_per_pixel < 1) samples_per_pixel = 1;
+			double saved_defocus = defocus_angle;
+			defocus_angle = 0;
+			initialize();
+
+			std::map<int, VisibilityStats> stats;
+			for (auto& prim : primitives) {
+				if (prim->id < 0) prim->id = next_object_id();
+				auto& st = stats[prim->id];
+				st.id = prim->id;
+				st.total_area = prim->surface_area();
+			}
+
+			int spp_eff = sqrt_spp * sqrt_spp;
+			if (spp_eff < 1) spp_eff = 1;
+			double pixel_area = cross(pixel_delta_u, pixel_delta_v).length();
+			const double cos_floor = 0.01;
+
+			for (int j = 0; j < image_height; j++) {
+				for (int i = 0; i < image_width; i++) {
+					point3 pixel_center = pixel00_loc + (i * pixel_delta_u) + (j * pixel_delta_v);
+					vec3 to_pixel = pixel_center - center;
+					double r_len = to_pixel.length();
+					double cos_off = dot(unit_vector(to_pixel), -w);
+					double omega_sub = (r_len > 0 && cos_off > 0)
+						? pixel_area * cos_off / (r_len * r_len) / spp_eff : 0.0;
+
+					for (int s_j = 0; s_j < sqrt_spp; s_j++) {
+						for (int s_i = 0; s_i < sqrt_spp; s_i++) {
+							ray r = get_ray(i, j, s_i, s_j, 0.0);
+							hit_record rec;
+							if (!world.hit(r, interval(0.001, infinity), rec)) continue;
+
+							auto& st = stats[rec.object_id];
+							st.id = rec.object_id;
+							double d = (rec.p - center).length();
+							double cos_theta = std::fabs(dot(-unit_vector(r.direction()), unit_vector(rec.normal)));
+							double projected = d * d * omega_sub;
+							double surface = projected / std::max(cos_theta, cos_floor);
+
+							st.visible_area += surface;
+							st.projected_area += projected;
+							st.hits++;
+							if (rec.front_face) st.front_hits++; else st.back_hits++;
+							if (cos_theta < cos_floor) st.clamped_hits++;
+							st.depth_sum += d;
+							st.min_depth = std::fmin(st.min_depth, d);
+							st.max_depth = std::fmax(st.max_depth, d);
+
+							if (!lights.empty()) {
+								//rec.normal already faces the incoming (camera) ray, i.e.
+								//it is the normal of the side the camera sees — that is
+								//the side whose illumination we are measuring.
+								vec3 outward = rec.normal;
+								color e = estimate_direct_illumination(rec.p, outward, world, lights, 4, 0.0);
+								double lum = 0.2126 * e.x() + 0.7152 * e.y() + 0.0722 * e.z();
+								if (lum >= illumination_threshold) st.lit_visible_area += surface;
+							}
+						}
+					}
+				}
+			}
+
+			defocus_angle = saved_defocus;
+			return stats;
+		}
+
 	private:
 		/* private cam param*/
 		int image_height; //calculated using image_width and aspect_ratio
@@ -184,7 +265,7 @@ class camera {
 				row.resize(image_width);
 		}
 
-		ray get_ray(int i, int j, int s_i, int s_j) const {
+		ray get_ray(int i, int j, int s_i, int s_j, double fixed_time = -1) const {
 			//construct a ray originating from defocus disk and directed at randomly sampled point around the pixel location given by i and j
 			//sampled around the pixel location i, j for stratified sample square s_i, s_j
 			//this stratification leads to better overall image
@@ -195,7 +276,7 @@ class camera {
 			auto ray_origin = (defocus_angle <=0)? center:defocus_disk_sample();//if defocus angle was 0, it means aperture is just one point, camera is only at one point
 																				//if it isnt 0, shoot a ray from any random point on the disk to the "look_at" position
 			auto ray_direction = pixel_sample - ray_origin;
-			auto ray_time = random_double();//time goes from 0 to 1, instead of sending all rays to one particular time, we send it to different times, and take an average of that, this makes it blurry (we used this for antialiasing, but now , its so that we simulate camera shutter being open for some time while the objects move in the world)
+			auto ray_time = (fixed_time >= 0) ? fixed_time : random_double();//time goes from 0 to 1, instead of sending all rays to one particular time, we send it to different times, and take an average of that, this makes it blurry (we used this for antialiasing, but now , its so that we simulate camera shutter being open for some time while the objects move in the world)
 
 			return ray(ray_origin, ray_direction, ray_time);//we send another ray into the world in the same time stamp 
 		}

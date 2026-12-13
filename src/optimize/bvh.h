@@ -57,6 +57,12 @@ class bvh_node : public hittable {
 		}
 
 		aabb bounding_box() const override { return bbox; }
+		double surface_area() const override {
+			if (left == right) return left->surface_area(); //single-object span: left==right, don't double count
+			return left->surface_area() + right->surface_area();
+		}
+		shared_ptr<hittable> left_child() const { return left; }
+		shared_ptr<hittable> right_child() const { return right; }
 
 	private:
 		shared_ptr<hittable> left;

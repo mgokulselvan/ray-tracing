@@ -111,6 +111,10 @@ class diffuse_light : public material {
 			return tex->value(u, v, p);
 		}
 
+		//Single representative emission color for visibility analysis.
+		//Exact for solid-color lights; for textured lights this samples (0,0) only.
+		color emission_color() const { return tex->value(0, 0, point3(0, 0, 0)); }
+
 	private:
 		shared_ptr<texture> tex;
 };

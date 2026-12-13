@@ -45,11 +45,14 @@ class constant_medium : public hittable {
 			rec.normal = vec3(1, 0, 0); //taking an arbitrary normal because in constant_medium like fog, the normal isnt set, and is some arbitrary direction
 			rec.front_face = true;//arbitrary
 			rec.mat = phase_function;//its an isotropic material
+			rec.object_id = boundary->id;
 
 			return true;
 		}
 
 		aabb bounding_box() const override { return boundary -> bounding_box(); }
+		double surface_area() const override { return boundary->surface_area(); }
+		shared_ptr<hittable> boundary_object() const { return boundary; }
 
 	private:
 		shared_ptr<hittable> boundary;

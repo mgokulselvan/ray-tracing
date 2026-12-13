@@ -32,6 +32,9 @@ class sphere : public hittable {//this sphere is hittable i.e. ray can intersect
 
 		}
 
+		double surface_area() const override { return 4 * pi * radius * radius; }
+		shared_ptr<material> get_material() const override { return mat; }
+
 		bool hit(const ray& r, interval ray_t, hit_record& rec) const override {
 			//the below code is a math heavy optimisation of sphere equation , and tells if a point given is in the sphere, on the sphere, or no way near it, which helps us render the sphere in the world among the list of objects
 			point3 current_center = center.at(r.time());
@@ -64,6 +67,7 @@ class sphere : public hittable {//this sphere is hittable i.e. ray can intersect
 			vec3 outward_normal = (rec.p - current_center) / radius; // /radius to make it an unit vector, we use radius because some genius figured out that to make unit vector instead of doing square root which take so much compute, we use this radius fella, which apparently gives us same answer, how? , unfortunately im not the genius who came up with this math
 			rec.set_face_normal(r,outward_normal);//asking the record to record if this ray is inside the sphere, or outside(if its inside it means its the back surface, if its outside its the face of the object)
 			rec.mat = mat;
+			rec.object_id = id;
 			get_sphere_uv(outward_normal, rec.u, rec.v);//store in the record, the u,v coordinates , which we need so that we can lookup what color was on that 2D coordinate and using that, simulate light and its "physics" accuratly according to the texture of the object
 
 			return true;

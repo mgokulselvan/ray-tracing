@@ -24,6 +24,12 @@ class quad : public hittable{
 		}
 
 		aabb bounding_box() const override { return bbox; }
+		double surface_area() const override { return cross(u, v).length(); }
+		shared_ptr<material> get_material() const override { return mat; }
+		point3 corner() const { return Q; }
+		vec3 edge_u() const { return u; }
+		vec3 edge_v() const { return v; }
+		vec3 face_normal() const { return normal; }
 
 		bool hit(const ray& r, interval ray_t, hit_record& rec) const override {
 			auto denom = dot(normal, r.direction());
@@ -52,6 +58,7 @@ class quad : public hittable{
 			rec.t = t;
 			rec.p = intersection;
 			rec.mat = mat;
+			rec.object_id = id;
 			rec.set_face_normal(r, normal);
 
 			return true;
