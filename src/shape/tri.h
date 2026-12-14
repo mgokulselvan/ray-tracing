@@ -38,6 +38,15 @@ public:
         if (z.size() < delta) z = z.expand(delta);
 
         bbox = aabb(x, y, z);
+
+        vec3 BA = b - a;
+        vec3 CA = c - a;
+        vec3 BAxCA = cross(BA, CA);
+        area = 0.5 * BAxCA.length();
+    }
+
+    bool is_emissive() const override {
+        return mat->is_emissive();
     }
 
     virtual bool hit(const ray &r, interval ray_t, hit_record &rec) const override {
@@ -94,9 +103,34 @@ public:
     point3 vertex_c() const { return c; }
     vec3 face_normal() const { return unit_vector(cross(b - a, c - a)); }
 
+    double pdf_value(const point3& origin, const vec3& direction) const override {
+        hit_record rec;
+        if (!this->hit(ray(origin, direction), interval(0.001, infinity), rec))
+            return 0;
+
+        auto distance_squared = rec.t * rec.t * direction.length_squared();
+        auto cosine = std::fabs(dot(direction, rec.normal) / direction.length());
+
+        return distance_squared / (cosine * area);
+    }
+
+    vec3 random(const point3& origin) const override {
+        double r1 = random_double();
+        double r2 = random_double();
+
+        if (r1 + r2 > 1.0) {
+            r1 = 1.0 - r1;
+            r2 = 1.0 - r2;
+        }
+
+        point3 p = a + r1 * (b - a) + r2 * (c - a);
+
+        return p - origin;
+    }
+
 private:
     point3 a, b, c;
-    shared_ptr<material> mat;
+    double area;
     aabb bbox;
 
 };

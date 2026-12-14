@@ -256,6 +256,42 @@ inline color gltf_base_color(const tg3_material& source) {
     );
 }
 
+inline double gltf_get_emissive_strength(
+    const tg3_material& source
+) {
+    constexpr double default_strength = 1.0;
+
+    for (uint32_t i = 0; i < source.ext.extensions_count; ++i) {
+        const tg3_extension& ext = source.ext.extensions[i];
+
+        std::string name(ext.name.data, ext.name.len);
+
+        if (name != "KHR_materials_emissive_strength")
+            continue;
+
+        const tg3_value& value = ext.value;
+
+        if (value.type != TG3_VALUE_OBJECT)
+            return default_strength;
+
+        for (uint32_t j = 0; j < value.object_count; ++j) {
+            const tg3_kv_pair& property = value.object_data[j];
+
+            std::string key(property.key.data, property.key.len);
+
+            if (key == "emissiveStrength" &&
+                (property.value.type == TG3_VALUE_REAL ||
+                 property.value.type == TG3_VALUE_INT)) {
+                return property.value.type == TG3_VALUE_REAL
+                    ? property.value.real_val
+                    : static_cast<double>(property.value.int_val);
+            }
+        }
+    }
+
+    return default_strength;
+}
+
 inline shared_ptr<material> gltf2_make_material(
     const tg3_model& model,
     int material_index
@@ -283,7 +319,15 @@ inline shared_ptr<material> gltf2_make_material(
     const double emissive_b = std::max(0.0, std::isfinite(source.emissive_factor[2]) ? source.emissive_factor[2] : 0.0);
 
     if (emissive_r > 0.0 || emissive_g > 0.0 || emissive_b > 0.0) {
-        return make_shared<diffuse_light>(color(emissive_r, emissive_g, emissive_b));
+        const double strength = gltf_get_emissive_strength(source);
+
+        return make_shared<diffuse_light>(
+                                          color(
+                                                emissive_r * strength,
+                                                emissive_g * strength,
+                                                emissive_b * strength
+                                               )
+                                         );
     }
 
     const double metallic = gltf_clamp01(pbr.metallic_factor);
@@ -409,8 +453,8 @@ inline bool import_camera_node(
     const tg3_model& model,
     int node_index,
     const mat4& parent_transform,
-    camera& cam
-) {
+    camera* cam
+                              ) {
     if (node_index < 0 || static_cast<uint32_t>(node_index) >= model.nodes_count)
         throw std::runtime_error("Camera node index out of range");
 
@@ -425,17 +469,17 @@ inline bool import_camera_node(
         if (gltf_camera.type.data && std::strcmp(gltf_camera.type.data, "perspective") == 0) {
             const auto& perspective = gltf_camera.perspective;
             constexpr double pi = 3.14159265358979323846;
-            cam.vfov = perspective.yfov * 180.0 / pi;
+            cam->vfov = perspective.yfov * 180.0 / pi;
             if (perspective.aspect_ratio > 0)
-                cam.aspect_ratio = perspective.aspect_ratio;
+                cam->aspect_ratio = perspective.aspect_ratio;
 
             // glTF cameras look down local -Z, with +Y as up.
             const point3 position = transform_point(world_transform, point3(0, 0, 0));
             const vec3 forward = transform_vector(world_transform, vec3(0, 0, -1));
             const vec3 up = transform_vector(world_transform, vec3(0, 1, 0));
-            cam.lookfrom = position;
-            cam.lookat = position + forward;
-            cam.vup = up;
+            cam->lookfrom = position;
+            cam->lookat = position + forward;
+            cam->vup = up;
             return true;
         }
     }
@@ -451,7 +495,7 @@ inline void gltf2_import_camera(const tg3_model& model, camera* cam) {
     const tg3_scene& scene = gltf2_get_scene(&model);
     const mat4 identity = mat4::identity();
     for (uint32_t i = 0; i < scene.nodes_count; ++i)
-        if (import_camera_node(model, scene.nodes[i], identity, *cam))
+        if (import_camera_node(model, scene.nodes[i], identity, cam))
             return;
 }
 
