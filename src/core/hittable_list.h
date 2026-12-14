@@ -10,6 +10,7 @@
 
 class hittable_list : public hittable {//used to define a world of objects of which each are hittable i.e. ray can interact with them
 public:
+    double area;
     std::vector<shared_ptr<hittable>> objects;//the objects of this array aka world? aka environment?
     std::vector<shared_ptr<hittable>> lights;
 
@@ -26,6 +27,8 @@ public:
             // std::cerr << "\n light source!!";
         }
         objects.push_back(object);
+
+        area += object->area;
 
         // object (like sphere) has bounding box created on object
         // instantiation, here we are just creating bbox using

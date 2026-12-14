@@ -191,8 +191,12 @@ private:
         pixel00_loc = viewport_upper_left + 0.5 * (pixel_delta_u + pixel_delta_v);
 
         auto defocus_radius = focus_dist * std::tan(degrees_to_radians(defocus_angle/2));
-        defocus_disk_u = u * defocus_radius;//right of radius is just whatever was right with respect to camera * radius of the circle(disk)
-        defocus_disk_v = v * defocus_radius;//up of radius is just whatever was up with respect to camera * radius of the circle(disk)
+        // right of radius is just whatever was right with
+        // respect to camera * radius of the circle(disk)
+        defocus_disk_u = u * defocus_radius;
+        // up of radius is just whatever was up with respect
+        // to camera * radius of the circle(disk)
+        defocus_disk_v = v * defocus_radius;
 
         //my code for multithreading
         pixels.resize(image_height);
@@ -201,27 +205,47 @@ private:
     }
 
     ray get_ray(int i, int j, int s_i, int s_j) const {
-        //construct a ray originating from defocus disk and directed at randomly sampled point around the pixel location given by i and j
+      // construct a ray originating from defocus disk
+      // and directed at randomly sampled point around
+      // the pixel location given by i and j
+
         //sampled around the pixel location i, j for stratified sample square s_i, s_j
         //this stratification leads to better overall image
         auto offset = sample_square_stratified(s_i, s_j);
 
-        auto pixel_sample = pixel00_loc + ((i+offset.x()) * pixel_delta_u) + ((j + offset.y()) * pixel_delta_v);//previously since we only took middle of each pixel , we were doing pixel_loc +(i*pixel_delta_u) + (j*pixel_delta_v), now we are adding offset to that i and j, wihch can only be between -0.5 and 0.5, and hence it means, it will stay within the pixel
+        // previously since we only took middle of each pixel,
+        // we were doing pixel_loc +(i*pixel_delta_u) + (j*pixel_delta_v),
+        // now we are adding offset to that i and j, wihch can only be
+        // between -0.5 and 0.5, and hence it means, it will stay within the pixel
+        auto pixel_sample = pixel00_loc +
+            ((i + offset.x()) * pixel_delta_u) +
+            ((j + offset.y()) * pixel_delta_v);
 
-        auto ray_origin = (defocus_angle <=0)? center:defocus_disk_sample();//if defocus angle was 0, it means aperture is just one point, camera is only at one point
+        //if defocus angle was 0, it means aperture is just one point, camera is only at one point
+        auto ray_origin = (defocus_angle <=0)? center:defocus_disk_sample();
+
         //if it isnt 0, shoot a ray from any random point on the disk to the "look_at" position
         auto ray_direction = pixel_sample - ray_origin;
-        auto ray_time = random_double();//time goes from 0 to 1, instead of sending all rays to one particular time, we send it to different times, and take an average of that, this makes it blurry (we used this for antialiasing, but now , its so that we simulate camera shutter being open for some time while the objects move in the world)
+        // time goes from 0 to 1, instead of sending all rays to one
+        // particular time, we send it to different times, and take
+        // an average of that, this makes it blurry (we used this for
+        // antialiasing, but now , its so that we simulate camera
+        // shutter being open for some time while the objects move in the world)
+        auto ray_time = random_double();
 
-        return ray(ray_origin, ray_direction, ray_time);//we send another ray into the world in the same time stamp 
+        //we send another ray into the world in the same time stamp 
+        return ray(ray_origin, ray_direction, ray_time);
     }
 
-    vec3 sample_square() const {//returns offset between -0.5 to 0.5 for each dimension
+    //returns offset between -0.5 to 0.5 for each dimension
+    vec3 sample_square() const {
         //Returns the vector to a random point in the [-0.5,-0.5] - [0.5,0.5] unit square
         return vec3(random_double() - 0.5, random_double() - 0.5, 0);
     }
+
+    // returns vector to a random point in the square sub-pixel
+    // specified by grid indices s_i and s_j, for ideal unit square pixel 
     vec3 sample_square_stratified(int s_i, int s_j) const {
-        //returns vector to a random point in the square sub-pixel specified by grid indices s_i and s_j, for ideal unit square pixel 
         auto px = ((s_i + random_double()) * recip_sqrt_spp) - 0.5;
         auto py = ((s_j + random_double()) * recip_sqrt_spp) - 0.5;
         return vec3(px, py, 0);

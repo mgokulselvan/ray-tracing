@@ -550,10 +550,10 @@ int main(int argc, char* argv[]){
                     float c = std::stof(argv[++i]);
                     cam.background = color(a,b,c);
                 } else {
+                    i--;
                     camopts = false;
                 }
             }
-            // i--;
         }
 
         // add light behind camera opt
