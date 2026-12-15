@@ -11,6 +11,7 @@ class sphere : public hittable {//this sphere is hittable i.e. ray can intersect
 public:
     //Stationary sphere, stays one place for time =0 to 1
     sphere(const point3& static_center, double radius, shared_ptr<material> mat) : center(static_center, vec3(0,0,0)), radius(std::fmax(0,radius)), mat(mat) {
+        area = 4 * pi * this->radius * this->radius;
         auto rvec = vec3(radius, radius, radius);
         bbox = aabb(static_center - rvec, static_center + rvec);
         //so basically its bounding box range is 
@@ -21,6 +22,7 @@ public:
     }
     //moving sphere , different centers at diffeetern time 
     sphere(const point3& center1, const point3& center2, double radius, shared_ptr<material> mat) : center(center1, center2-center1), radius(std::fmax(0,radius)), mat(mat) {
+        area = 4 * pi * this->radius * this->radius;
         auto rvec = vec3(radius, radius, radius);
         aabb box1(center.at(0) - rvec, center.at(0) + rvec);//center at time = 0 , and finding the bounding box for the sphere at that center
         aabb box2(center.at(1) - rvec, center.at(1) + rvec);//center at time = 1, and finding the bounding box for the sphere at that center
@@ -72,6 +74,7 @@ public:
         vec3 outward_normal = (rec.p - current_center) / radius; // /radius to make it an unit vector, we use radius because some genius figured out that to make unit vector instead of doing square root which take so much compute, we use this radius fella, which apparently gives us same answer, how? , unfortunately im not the genius who came up with this math
         rec.set_face_normal(r,outward_normal);//asking the record to record if this ray is inside the sphere, or outside(if its inside it means its the back surface, if its outside its the face of the object)
         rec.mat = mat;
+        rec.object_id = id;
         get_sphere_uv(outward_normal, rec.u, rec.v);//store in the record, the u,v coordinates , which we need so that we can lookup what color was on that 2D coordinate and using that, simulate light and its "physics" accuratly according to the texture of the object
 
         return true;

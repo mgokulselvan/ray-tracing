@@ -43,6 +43,7 @@ public:
         vec3 CA = c - a;
         vec3 BAxCA = cross(BA, CA);
         area = 0.5 * BAxCA.length();
+        hittable::area = area;
     }
 
     bool is_emissive() const override {
