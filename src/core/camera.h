@@ -50,6 +50,7 @@ public:
             for(int i  = 0;i < image_width;i++){
                 color pixel_color(0,0,0);
 
+
                 /* without stratification
                    for(int sample = 0; sample < samples_per_pixel; sample++) {
                    ray r = get_ray(i,j);
@@ -77,6 +78,77 @@ public:
             }
         }
         std::clog << "\rDone.                                 \n";
+    }
+
+
+    std::map<int, VisibilityStats> render_and_analyze(const hittable_list &world,
+                            const std::vector<shared_ptr<hittable>> &primitives,
+                            double illumination_threshold
+                           ){
+        initialize();
+        //Rendering
+        std::cout << "P3\n" << image_width << ' ' << image_height << "\n255\n";
+        /*
+          P3  <--says its a ppm image
+          256 256  <-- width and height (in pixels)
+          255 <-- max intensity of RGB each
+          *image starts here*
+          */
+
+
+        if (samples_per_pixel < 1) samples_per_pixel = 1;
+        double saved_defocus = defocus_angle;
+        defocus_angle = 0;
+
+        std::map<int, VisibilityStats> stats;
+        for (auto& prim : primitives) {
+            if (prim->id < 0) prim->id = next_object_id();
+            auto& st = stats[prim->id];
+            st.id = prim->id;
+            st.total_area = prim->surface_area();
+        }
+
+        int spp_eff = sqrt_spp * sqrt_spp;
+        if (spp_eff < 1) spp_eff = 1;
+        double pixel_area = cross(pixel_delta_u, pixel_delta_v).length();
+        const double cos_floor = 0.01;
+
+
+        hittable_list lights;
+        for (const auto &light : world.lights) {
+            lights.add(light);
+        }
+        std::cerr << lights.objects.size() << " Lights\n";
+
+        for(int j = 0; j < image_height; j++){
+            std::clog << "\rScanlines remaining: " <<(image_height - j) <<  ' ' << std:: flush;
+            for(int i  = 0;i < image_width;i++){
+                color pixel_color(0,0,0);
+
+                point3 pixel_center = pixel00_loc + (i * pixel_delta_u) + (j * pixel_delta_v);
+                vec3 to_pixel = pixel_center - center;
+                double r_len = to_pixel.length();
+                double cos_off = dot(unit_vector(to_pixel), -w);
+                double omega_sub = (r_len > 0 && cos_off > 0)
+                    ? pixel_area * cos_off / (r_len * r_len) / spp_eff : 0.0;
+
+                //stratification applied
+                for(int s_j=0; s_j < sqrt_spp; s_j++){
+                    for(int s_i=0; s_i < sqrt_spp; s_i++){
+                        ray r = get_ray(i,j,s_i,s_j);
+                        pixel_color += ray_color_with_analyze(
+                            r, max_depth, world, lights, omega_sub, cos_floor,
+                            stats, illumination_threshold
+                                                             );
+                    }
+                }
+
+                write_color(std::cout,pixel_samples_scale*pixel_color);
+            }
+        }
+        std::clog << "\rDone.                                 \n";
+
+        return stats;
     }
 
 
@@ -148,8 +220,8 @@ public:
                             //the side whose illumination we are measuring.
                             vec3 outward = rec.normal;
                             color e = estimate_direct_illumination(rec.p, outward, world, lights, 4, 0.0);
-                            double lum = 0.2126 * e.x() + 0.7152 * e.y() + 0.0722 * e.z();
-                            if (lum >= illumination_threshold) st.lit_visible_area += surface;
+                            double lum = e.x() + e.y() + e.z();
+                            if (lum >= 0) st.lit_visible_area += surface;
                         }
                     }
                 }
@@ -333,6 +405,109 @@ private:
         auto p = random_in_unit_disk();
         return center + (p[0] * defocus_disk_u) + (p[1] * defocus_disk_v);
     }
+
+
+ // point3 pixel_center
+ // vec3 to_pixel = pix
+ // double r_len = to_p
+ // double cos_off = do
+        // std::map<int, VisibilityStats> stats;
+ // double omega_sub =
+
+
+    color ray_color_with_analyze(const ray &r, int depth,
+                                 const hittable_list &world,
+                                 const hittable &lights, double omega_sub,
+                                 double cos_floor,
+                                 std::map<int, VisibilityStats> stats,
+                                 double illumination_threshold
+                                ) const {//ray r has the info of what time it is travelling in
+
+        if(depth <=0 )//if ray has bounced the max limit and still hasnt hit anything, we just consider it as black, pretty sure after these many bounces, all the energy has been absorbed by something anyway
+            return color(0,0,0);
+
+        hit_record rec;
+
+        if(!world.hit(r, interval(0.001, infinity), rec))
+            // using 0.001 instead of 0 , because a random generated
+            // scattered ray might not start flush from the surface
+            // of sphere, and might be a bit below or above the
+            // sphere surface(this happens because of floating point
+            // rounding errors , so its not accurately flush), if
+            // its below, then it immediately hits the
+            //  sphere again, to avoid this , we are giving some min
+            //  value of t that the t has to be greater than,
+            // why we avoid this? , because it keeps hitting within
+            // the sphere, and then the outside of the sphere from
+            // where this supposed ray inside sphere was a
+            // scattering from , gets a dark color, a black spot,
+            // as it keeps hitting within the walls of the sphere, this is knows as shadow acne
+            return background;
+
+        ray scattered;
+        color attenuation;
+        double pdf_value;
+        scatter_record srec;
+        color color_from_emission = rec.mat->emitted(r, rec, rec.u, rec.v, rec.p);
+
+
+        auto& st = stats[rec.object_id];
+        st.id = rec.object_id;
+        double d = (rec.p - center).length();
+        double cos_theta = std::fabs(dot(-unit_vector(r.direction()), unit_vector(rec.normal)));
+        double projected = d * d * omega_sub;
+        double surface = projected / std::max(cos_theta, cos_floor);
+
+        st.visible_area += surface;
+        st.projected_area += projected;
+        st.hits++;
+        if (rec.front_face) st.front_hits++; else st.back_hits++;
+        if (cos_theta < cos_floor) st.clamped_hits++;
+        st.depth_sum += d;
+        st.min_depth = std::fmin(st.min_depth, d);
+        st.max_depth = std::fmax(st.max_depth, d);
+
+
+        if (!rec.mat->scatter(r, rec, srec))
+            // base class of material has false as default return
+            // for this "scatter" function and light materials dont
+            // have a scatter function,
+            // so they return false by default
+            return color_from_emission;
+
+        if (srec.skip_pdf) {
+            return srec.attenuation * ray_color(srec.skip_pdf_ray, depth-1, world, lights);
+        }
+
+        // pdf for sampling a random light source
+        auto light_ptr = make_shared<hittable_pdf>(lights, rec.p);
+        // mixed with random scatter
+        mixture_pdf p(light_ptr, srec.pdf_ptr);
+
+        scattered = ray(rec.p, p.generate(), r.time());
+        pdf_value = p.value(scattered.direction());
+
+        double scattering_pdf = rec.mat->scattering_pdf(r, rec, scattered);
+
+        color sample_color = ray_color(scattered, depth-1, world, lights);
+        color color_from_scatter =
+            (srec.attenuation * scattering_pdf * sample_color) / pdf_value;
+
+        color final =  color_from_emission + color_from_scatter;
+
+        double lum = final.x() + final.y() + final.z();
+        if (lum >= illumination_threshold) st.lit_visible_area += surface;
+
+        return final;
+
+
+        //code never reaches here now//
+        //was used to send a gradient simulating sky whenever ray didnt hit anything
+        // vec3 unit_direction = unit_vector(r.direction());
+        // auto a=0.5*(unit_direction.y()+1.0);
+        // return (1.0-a)*color(1.0,1.0,1.0) + a*color(0.5,0.7,1.0);
+    }
+
 
     color ray_color(const ray& r,int depth, const hittable_list& world, const hittable& lights) const {//ray r has the info of what time it is travelling in
 

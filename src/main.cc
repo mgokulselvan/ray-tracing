@@ -22,8 +22,8 @@
 
 // If analyze mode is on, run visibility analysis and print CSV to stdout
 // instead of rendering. Otherwise render exactly as before.
-void render_or_analyze(camera& cam, const hittable_list& world, const bool g_analyze, const double g_illumination_threshold) {
-	if (!g_analyze) { cam.render(world); return; }
+void render_or_analyze(camera& cam, const hittable_list& world, const bool g_analyze, const double g_illumination_threshold, bool rendered) {
+	if (!rendered) { cam.render(world); }
 	auto prims = collect_primitives(world);
 	auto lights = collect_area_lights(prims);
 	auto stats = cam.analyze_visible_area(world, prims, lights, g_illumination_threshold);
@@ -32,8 +32,8 @@ void render_or_analyze(camera& cam, const hittable_list& world, const bool g_ana
 	print_visibility_summary_md(md, stats);
 }
 void render_or_analyze(camera& cam, const hittable_list& world,  const bool g_analyze, const double g_illumination_threshold, int threads) {
-	if (!g_analyze) { cam.render(world, threads); return; }
-	render_or_analyze(cam, world, g_analyze, g_illumination_threshold);
+	cam.render(world, threads);
+	render_or_analyze(cam, world, g_analyze, g_illumination_threshold, true);
 }
 
 //PPM - R G B as values form 0 to 255 , \n at the end of a line, a group of 3 numbers make one pixel
@@ -617,7 +617,17 @@ int main(int argc, char* argv[]){
     hittable_list render_world = hittable_list(make_shared<bvh_node>(world));
     render_world.lights = world.lights;
 
-    render_or_analyze(cam, render_world, g_analyze, g_illumination_threshold, thread_count);
+    // render_or_analyze(cam, render_world, g_analyze, g_illumination_threshold, thread_count);
+    if (g_analyze) {
+        auto prims = collect_primitives(world);
+        auto lights = collect_area_lights(prims);
+        auto stats = cam.render_and_analyze(render_world, prims, g_illumination_threshold);
+        std::ofstream md("visibility_summary.md");
+        if (!md) { std::cerr << "ERROR: could not write visibility_summary.md\n"; return -1; }
+        print_visibility_summary_md(md, stats);
+    } else {
+        cam.render(render_world, thread_count);
+    }
 
     return 0;
 }
