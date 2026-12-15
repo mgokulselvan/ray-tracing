@@ -96,7 +96,7 @@ public:
     }
 
     aabb bounding_box() const override { return bbox; }
-    double surface_area() const override { return 0.5 * cross(b - a, c - a).length(); }
+    double surface_area() const override { return area; }
     shared_ptr<material> get_material() const override { return mat; }
     point3 vertex_a() const { return a; }
     point3 vertex_b() const { return b; }

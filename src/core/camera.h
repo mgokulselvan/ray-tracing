@@ -470,14 +470,6 @@ private:
     }
 
 
-    // point3 pixel_center
-    // vec3 to_pixel = pix
-    // double r_len = to_p
-    // double cos_off = do
-    // std::map<int, VisibilityStats> stats;
-    // double omega_sub =
-
-
     color ray_color_with_analyze(const ray &r, int depth,
                                  const hittable_list &world,
                                  const hittable &lights, double omega_sub,
@@ -513,6 +505,8 @@ private:
         scatter_record srec;
         color color_from_emission = rec.mat->emitted(r, rec, rec.u, rec.v, rec.p);
 
+        color final(0,0,0);
+
 
         auto& st = (*stats)[rec.object_id];
         st.id = rec.object_id;
@@ -531,35 +525,38 @@ private:
         st.max_depth = std::fmax(st.max_depth, d);
 
 
-        if (!rec.mat->scatter(r, rec, srec))
+        if (!rec.mat->scatter(r, rec, srec)) {
+            
             // base class of material has false as default return
             // for this "scatter" function and light materials dont
             // have a scatter function,
             // so they return false by default
-            return color_from_emission;
-
-        if (srec.skip_pdf) {
-            return srec.attenuation * ray_color(srec.skip_pdf_ray, depth-1, world, lights);
+            final = color_from_emission;
         }
 
-        // pdf for sampling a random light source
-        auto light_ptr = make_shared<hittable_pdf>(lights, rec.p);
-        // mixed with random scatter
-        mixture_pdf p(light_ptr, srec.pdf_ptr);
+        else if (srec.skip_pdf) {
+            final = srec.attenuation * ray_color(srec.skip_pdf_ray, depth-1, world, lights);
+        } else {
+            // pdf for sampling a random light source
+            auto light_ptr = make_shared<hittable_pdf>(lights, rec.p);
+            // mixed with random scatter
+            mixture_pdf p(light_ptr, srec.pdf_ptr);
 
-        scattered = ray(rec.p, p.generate(), r.time());
-        pdf_value = p.value(scattered.direction());
+            scattered = ray(rec.p, p.generate(), r.time());
+            pdf_value = p.value(scattered.direction());
 
-        double scattering_pdf = rec.mat->scattering_pdf(r, rec, scattered);
+            double scattering_pdf = rec.mat->scattering_pdf(r, rec, scattered);
 
-        color sample_color = ray_color(scattered, depth-1, world, lights);
-        color color_from_scatter =
-            (srec.attenuation * scattering_pdf * sample_color) / pdf_value;
+            color sample_color = ray_color(scattered, depth-1, world, lights);
+            color color_from_scatter =
+                (srec.attenuation * scattering_pdf * sample_color) / pdf_value;
 
-        color final =  color_from_emission + color_from_scatter;
+            final =  color_from_emission + color_from_scatter;
+        }
+
 
         double lum = final.x() + final.y() + final.z();
-        if (lum >= illumination_threshold) st.lit_visible_area += surface;
+        if (lum > illumination_threshold) st.lit_visible_area += surface;
 
         (*stats)[rec.object_id] = st;
 

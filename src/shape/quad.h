@@ -25,7 +25,7 @@ public:
 
     }
 
-    double surface_area() const override { return cross(u, v).length(); }
+    double surface_area() const override { return area; }
     shared_ptr<material> get_material() const override { return mat; }
     point3 corner() const { return Q; }
     vec3 edge_u() const { return u; }
