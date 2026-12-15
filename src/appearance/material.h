@@ -193,9 +193,6 @@ public:
 
     bool is_emissive() const override { return true; }
 
-		//Single representative emission color for visibility analysis.
-		//Exact for solid-color lights; for textured lights this samples (0,0) only.
-		color emission_color() const { return tex->value(0, 0, point3(0, 0, 0)); }
 color emitted(const ray& r_in, const hit_record& rec, double u, double v, const point3& p)
     const override {
         //u and v are the texture mapping coordinates, i.e. 2d coordinates that tell the position of the point within the object(not the 3d vector space, but the object), and if we just refer to its color in the texture , it returns the color at that point in the texture which is the light source color

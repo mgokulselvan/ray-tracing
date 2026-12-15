@@ -33,7 +33,7 @@ public:
 
 inline int next_object_id() { static int counter = 0; return counter++; }
 
-// Per-object visibility statistics collected by camera::analyze_visible_area.
+// Per-object visibility statistics collected by camera::render_and_analyze.
 // Stored centrally (keyed by object id), not inside the hittable itself:
 // hit() is const and may run on many threads at once.
 struct VisibilityStats {
@@ -50,22 +50,6 @@ struct VisibilityStats {
     double min_depth = infinity;
     double max_depth = 0;
 };
-
-class hittable;
-
-// A diffuse_light primitive that direct-illumination sampling can use.
-// Currently built from quad and tri lights only (see analysis/visibility.h).
-struct AreaLight {
-    shared_ptr<hittable> object;
-    point3 centroid;
-    vec3 normal; //unit, pointing away from the emitting side
-    double area = 0;
-    color emission;
-};
-
-color estimate_direct_illumination(const point3& x, const vec3& outward_normal,
-                                   const hittable& world, const std::vector<AreaLight>& lights,
-                                   int samples_per_light, double time = 0.0);
 
 class hittable {
 public:
@@ -91,7 +75,7 @@ public:
         return vec3(1,0,0);
     }
 
-    double area;
+    double area = 0;
 
 protected:
     shared_ptr<material> mat;
@@ -101,6 +85,7 @@ class translate : public hittable {
 public:
 
     translate(shared_ptr<hittable> object, const vec3& offset) : object(object), offset(offset) {
+        area = object->area;
         bbox = object->bounding_box() + offset;//update the bounding box so that ray going there is checked for if they hit the translated object, or else it might miss hitting the places wherever this object gets offsetted to
     }
 

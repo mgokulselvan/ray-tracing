@@ -14,6 +14,7 @@ public:
         D = dot(normal, Q);
         w = n/dot(n,n);
         area = n.length();
+        hittable::area = area;
         set_bounding_box();
     }
 

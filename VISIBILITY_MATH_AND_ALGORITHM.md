@@ -189,7 +189,8 @@ Consequences of this definition (by construction of the updated code):
    `VisibilityStats` per primitive with `total_area = surface_area()`.
 5. `camera::initialize()`; force `defocus_angle = 0` (point camera for rays;
    note it is set after `initialize()`, but `get_ray` checks the field live,
-   so origins are at `C`). `spp_eff`, `A_pix` computed as in §2.
+   so origins are at `C`; the original value is restored before returning).
+   `spp_eff`, `A_pix` computed as in §2. Analyze rays pass `fixed_time=0`.
 6. For each pixel $(i,j)$ compute $\omega_{\text{sub}}$ once (§2).
 7. For each stratified sub-sample: generate ray, call
    `ray_color_with_analyze`:
@@ -212,22 +213,23 @@ Consequences of this definition (by construction of the updated code):
 - **Grazing clamp:** $\cos\theta$ is floored at 0.01; hits below that are
   counted in `clamped_frac` and bias the surface area slightly low
   (measured ≈ −0.6% on spheres).
-- **Ray time is random** in analyze mode: `render_and_analyze` calls
-  `get_ray(i,j,s_i,s_j)` without `fixed_time`, so moving spheres are sampled
-  over shutter times $\tau\in[0,1)$, not frozen at $t=0$.
-- **Threaded stats race:** in the multithreaded path all workers share one
-  `std::map<int,VisibilityStats>` with no synchronisation — increments can
-  be lost or corrupt. Use `--threads 1` for reproducible statistics.
-- **Sphere id bug (verified):** `sphere::hit()` does not set
-  `rec.object_id` (quad/tri do). Sphere hits therefore accumulate under id
-  −1 (whose `total_area` stays 0), while the sphere's own row stays at zero
-  hits. Scene totals still include the −1 entry. Probe: sphere id 7 →
-  `object_id=-1`; quad id 9 → `object_id=9`.
-- **No-light scenes:** with an empty light list, sampling the mixture pdf
-  can access an empty list. Verified: `--sample 2 --analyze` (no lights)
-  aborts (exit 134) in this build.
-- **Stale code/docs:** `AreaLight`, `collect_area_lights()` references and
-  the `estimate_direct_illumination` declaration in `hittable.h` /
-  `VISIBILITY_ANALYSIS.md` describe an earlier standalone estimator; the
-  current lit test is the integrated one in §4. `print_visibility_csv`
-  remains as a library helper but the CLI writes only Markdown.
+- **Fixed — ray time:** analyze calls now pass `fixed_time=0`, so moving
+  spheres are measured at $t=0$ (previously random shutter times).
+- **Fixed — threaded stats race:** all workers share one
+  `std::map<int,VisibilityStats>`, now guarded by a mutex
+  (`camera::stats_mutex`); visible-patch and lit increments are applied
+  in short locked sections. Verified: 1-thread vs 4-thread scene totals
+  agree within sampling noise.
+- **Fixed — sphere id:** `sphere::hit()` now sets `rec.object_id = id`
+  (verified by probe: sphere id 7 → `object_id=7`, quad id 9 → `9`).
+  Previously sphere hits accumulated under id −1 with `total_area` 0.
+- **Fixed — no-light scenes:** with an empty light list the sampler now
+  falls back to the material pdf alone (`lights_list_empty` check), and
+  `hittable_list::random` guards the empty case. Verified:
+  `--sample 2 --analyze` exits 0 (previously aborted, exit 134).
+- **Removed stale code:** the earlier standalone estimator's `AreaLight`
+  struct, `estimate_direct_illumination` declaration, and
+  `diffuse_light::emission_color()` were deleted (no callers); the current
+  lit test is the integrated one in §4. `print_visibility_csv` remains as a
+  library helper but the CLI writes only Markdown. `VISIBILITY_ANALYSIS.md`
+  has been updated to the current CLI/algorithm.

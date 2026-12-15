@@ -11,6 +11,7 @@
 #include <vector>
 #include <functional>
 #include <map>
+#include <mutex>
 
 class camera {
 public:
@@ -223,7 +224,7 @@ public:
                 //stratification applied
                 for(int s_j=0; s_j < sqrt_spp; s_j++){
                     for(int s_i=0; s_i < sqrt_spp; s_i++){
-                        ray r = get_ray(i,j,s_i,s_j);
+                        ray r = get_ray(i,j,s_i,s_j, 0.0);
                         pixel_color += ray_color_with_analyze(
                                                               r, max_depth, world, lights, omega_sub, cos_floor,
                                                               &stats, illumination_threshold
@@ -239,6 +240,7 @@ public:
 
         std::clog << "\rDone.                                 \n";
 
+        defocus_angle = saved_defocus;
         return stats;
     }
 
@@ -266,7 +268,7 @@ public:
 
                 for(int s_j=0; s_j < sqrt_spp; s_j++){
                     for(int s_i=0; s_i < sqrt_spp; s_i++){
-                        ray r = get_ray(i,j,s_i,s_j);
+                        ray r = get_ray(i,j,s_i,s_j, 0.0);
                         pixel_color += ray_color_with_analyze(
                                                               r, max_depth, world, lights, omega_sub, cos_floor,
                                                               stats, illumination_threshold
@@ -346,6 +348,7 @@ public:
 
         out.close();
 
+        defocus_angle = saved_defocus;
         return stats;
     }
 
@@ -368,6 +371,7 @@ private:
     //my code for multithreading
     std::vector<std::vector<color>> pixels;
     int scanlines;
+    mutable std::mutex stats_mutex; //guards the shared stats map in threaded analyze
 
     void initialize() {
 
@@ -478,6 +482,11 @@ private:
     // double omega_sub =
 
 
+    bool lights_list_empty(const hittable& lights) const {
+        auto* list = dynamic_cast<const hittable_list*>(&lights);
+        return list && list->objects.empty();
+    }
+
     color ray_color_with_analyze(const ray &r, int depth,
                                  const hittable_list &world,
                                  const hittable &lights, double omega_sub,
@@ -514,21 +523,25 @@ private:
         color color_from_emission = rec.mat->emitted(r, rec, rec.u, rec.v, rec.p);
 
 
-        auto& st = (*stats)[rec.object_id];
-        st.id = rec.object_id;
+        int hit_id = rec.object_id;
         double d = (rec.p - center).length();
         double cos_theta = std::fabs(dot(-unit_vector(r.direction()), unit_vector(rec.normal)));
         double projected = d * d * omega_sub;
         double surface = projected / std::max(cos_theta, cos_floor);
 
-        st.visible_area += surface;
-        st.projected_area += projected;
-        st.hits++;
-        if (rec.front_face) st.front_hits++; else st.back_hits++;
-        if (cos_theta < cos_floor) st.clamped_hits++;
-        st.depth_sum += d;
-        st.min_depth = std::fmin(st.min_depth, d);
-        st.max_depth = std::fmax(st.max_depth, d);
+        {
+            std::lock_guard<std::mutex> lock(stats_mutex);
+            auto& st = (*stats)[hit_id];
+            st.id = hit_id;
+            st.visible_area += surface;
+            st.projected_area += projected;
+            st.hits++;
+            if (rec.front_face) st.front_hits++; else st.back_hits++;
+            if (cos_theta < cos_floor) st.clamped_hits++;
+            st.depth_sum += d;
+            st.min_depth = std::fmin(st.min_depth, d);
+            st.max_depth = std::fmax(st.max_depth, d);
+        }
 
 
         if (!rec.mat->scatter(r, rec, srec))
@@ -542,13 +555,18 @@ private:
             return srec.attenuation * ray_color(srec.skip_pdf_ray, depth-1, world, lights);
         }
 
-        // pdf for sampling a random light source
-        auto light_ptr = make_shared<hittable_pdf>(lights, rec.p);
-        // mixed with random scatter
-        mixture_pdf p(light_ptr, srec.pdf_ptr);
+        // pdf for sampling a random light source, mixed with random scatter;
+        // with no lights registered, fall back to the material pdf alone
+        shared_ptr<pdf> sampling_pdf;
+        if (lights_list_empty(lights)) {
+            sampling_pdf = srec.pdf_ptr;
+        } else {
+            auto light_ptr = make_shared<hittable_pdf>(lights, rec.p);
+            sampling_pdf = make_shared<mixture_pdf>(light_ptr, srec.pdf_ptr);
+        }
 
-        scattered = ray(rec.p, p.generate(), r.time());
-        pdf_value = p.value(scattered.direction());
+        scattered = ray(rec.p, sampling_pdf->generate(), r.time());
+        pdf_value = sampling_pdf->value(scattered.direction());
 
         double scattering_pdf = rec.mat->scattering_pdf(r, rec, scattered);
 
@@ -559,9 +577,10 @@ private:
         color final =  color_from_emission + color_from_scatter;
 
         double lum = final.x() + final.y() + final.z();
-        if (lum >= illumination_threshold) st.lit_visible_area += surface;
-
-        (*stats)[rec.object_id] = st;
+        if (lum >= illumination_threshold) {
+            std::lock_guard<std::mutex> lock(stats_mutex);
+            (*stats)[hit_id].lit_visible_area += surface;
+        }
 
         return final;
 
@@ -614,13 +633,18 @@ private:
             return srec.attenuation * ray_color(srec.skip_pdf_ray, depth-1, world, lights);
         }
 
-        // pdf for sampling a random light source
-        auto light_ptr = make_shared<hittable_pdf>(lights, rec.p);
-        // mixed with random scatter
-        mixture_pdf p(light_ptr, srec.pdf_ptr);
+        // pdf for sampling a random light source, mixed with random scatter;
+        // with no lights registered, fall back to the material pdf alone
+        shared_ptr<pdf> sampling_pdf;
+        if (lights_list_empty(lights)) {
+            sampling_pdf = srec.pdf_ptr;
+        } else {
+            auto light_ptr = make_shared<hittable_pdf>(lights, rec.p);
+            sampling_pdf = make_shared<mixture_pdf>(light_ptr, srec.pdf_ptr);
+        }
 
-        scattered = ray(rec.p, p.generate(), r.time());
-        pdf_value = p.value(scattered.direction());
+        scattered = ray(rec.p, sampling_pdf->generate(), r.time());
+        pdf_value = sampling_pdf->value(scattered.direction());
 
         double scattering_pdf = rec.mat->scattering_pdf(r, rec, scattered);
 
@@ -641,7 +665,7 @@ private:
 
 
 #include "../shape/tri.h"
-inline void add_light_behind_cam(hittable_list *world, camera cam) {
+inline void add_light_behind_cam(hittable_list *world, const camera& cam) {
 
     vec3 forward = unit_vector(cam.lookat - cam.lookfrom);
     vec3 right = unit_vector(cross(forward, cam.vup));

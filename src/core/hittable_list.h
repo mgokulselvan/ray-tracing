@@ -10,7 +10,7 @@
 
 class hittable_list : public hittable {//used to define a world of objects of which each are hittable i.e. ray can interact with them
 public:
-    double area;
+    double area = 0;
     std::vector<shared_ptr<hittable>> objects;//the objects of this array aka world? aka environment?
     std::vector<shared_ptr<hittable>> lights;
 
@@ -75,6 +75,7 @@ public:
     }
 
     vec3 random(const point3& origin) const override {
+        if (objects.empty()) return vec3(1, 0, 0);
         auto int_size = int(objects.size());
         return objects[random_int(0, int_size-1)]->random(origin);
     }

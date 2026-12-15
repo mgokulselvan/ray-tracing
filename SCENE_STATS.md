@@ -4,6 +4,11 @@ Measured with `./build/raytrace <scene> analyze [threshold]` (threshold 1.0
 unless noted). Each analyze run writes only `visibility_summary.md` in the
 current directory (per-object Markdown table + scene totals, overwritten
 each run); this file is the consolidated record of the totals across scenes.
+Note: the `lit_visible_area` values below for scenes 7 and 11 were measured
+with the earlier standalone direct-light estimator; geometric columns
+(total/visible/projected) are estimator-independent, and the current
+integrated estimator (see `VISIBILITY_MATH_AND_ALGORITHM.md` §4) will give
+different lit values for the same thresholds.
 
 ## Overall totals per scene
 
