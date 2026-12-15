@@ -33,15 +33,22 @@ public:
         //Rendering
 
 
-        hittable_list lights;
-        for (const auto &light : world.lights) {
-            lights.add(light);
-        }
-        std::cerr << lights.objects.size() << " Lights\n";
-
-        std::ofstream out(filepath);
-
-        out << "P3\n" << image_width << ' ' << image_height << "\n255\n";
+        // TOO DOO FACTOR THIS OUT INTO A FUN
+        ///////////////////////////////////////////////////////////////////////
+        hittable_list lights;                                             //
+        for (const auto &light : world.lights) {                          //
+            lights.add(light);                                            //
+        }                                                                 //
+        std::cerr << lights.objects.size() << " Lights\n";                //
+        //
+        std::ofstream out(filepath);                                      //
+        if (!out) {                                                       //
+            std::cerr << "ERROR: could not write " << filepath << "\n";     //
+            exit(-3);                                                       //
+        }                                                                 //
+        //
+        out << "P3\n" << image_width << ' ' << image_height << "\n255\n"; //
+        ///////////////////////////////////////////////////////////////////////
         /*
           P3  <--says its a ppm image
           256 256  <-- width and height (in pixels)
@@ -85,78 +92,6 @@ public:
         std::clog << "\rDone.                                 \n";
     }
 
-
-    std::map<int, VisibilityStats>
-    render_and_analyze(const hittable_list &world,
-                       const std::vector<shared_ptr<hittable>> &primitives,
-                       double illumination_threshold,
-                       std::string filepath
-                           ){
-        initialize();
-        //Rendering
-
-        if (samples_per_pixel < 1) samples_per_pixel = 1;
-        double saved_defocus = defocus_angle;
-        defocus_angle = 0;
-
-        std::map<int, VisibilityStats> stats;
-        for (auto& prim : primitives) {
-            if (prim->id < 0) prim->id = next_object_id();
-            auto& st = stats[prim->id];
-            st.id = prim->id;
-            st.total_area = prim->surface_area();
-        }
-
-        int spp_eff = sqrt_spp * sqrt_spp;
-        if (spp_eff < 1) spp_eff = 1;
-        double pixel_area = cross(pixel_delta_u, pixel_delta_v).length();
-        const double cos_floor = 0.01;
-
-
-        hittable_list lights;
-        for (const auto &light : world.lights) {
-            lights.add(light);
-        }
-        std::cerr << lights.objects.size() << " Lights\n";
-
-        std::ofstream out(filepath);
-
-        out << "P3\n" << image_width << ' ' << image_height << "\n255\n";
-
-        for(int j = 0; j < image_height; j++){
-            std::clog << "\rScanlines remaining: " <<(image_height - j) <<  ' ' << std:: flush;
-            for(int i  = 0;i < image_width;i++){
-                color pixel_color(0,0,0);
-
-                point3 pixel_center = pixel00_loc + (i * pixel_delta_u) + (j * pixel_delta_v);
-                vec3 to_pixel = pixel_center - center;
-                double r_len = to_pixel.length();
-                double cos_off = dot(unit_vector(to_pixel), -w);
-                double omega_sub = (r_len > 0 && cos_off > 0)
-                    ? pixel_area * cos_off / (r_len * r_len) / spp_eff : 0.0;
-
-                //stratification applied
-                for(int s_j=0; s_j < sqrt_spp; s_j++){
-                    for(int s_i=0; s_i < sqrt_spp; s_i++){
-                        ray r = get_ray(i,j,s_i,s_j);
-                        pixel_color += ray_color_with_analyze(
-                            r, max_depth, world, lights, omega_sub, cos_floor,
-                            &stats, illumination_threshold
-                                                             );
-                    }
-                }
-
-                write_color(out,pixel_samples_scale*pixel_color);
-            }
-        }
-
-        out.close();
-
-        std::clog << "\rDone.                                 \n";
-
-        return stats;
-    }
-
     //rendering parts for implementing multithreading
     void renderByParts(const hittable_list& world, const hittable& lights, int scanLineStart, int scanLineEnd) {
         for(int j = scanLineStart; j < scanLineEnd; j++){
@@ -164,13 +99,6 @@ public:
             for(int i  = 0;i < image_width;i++){
                 color pixel_color(0,0,0);
 
-                /* No stratification
-                   for(int sample = 0; sample < samples_per_pixel; sample++) {
-                   ray r = get_ray(i,j);
-                   pixel_color+=ray_color(r,max_depth,world);
-                   }
-                */
-                //stratification applied
                 for(int s_j=0; s_j < sqrt_spp; s_j++){
                     for(int s_i=0; s_i < sqrt_spp; s_i++){
                         ray r = get_ray(i,j,s_i,s_j);
@@ -208,6 +136,10 @@ public:
 
 
         std::ofstream out(filepath);
+        if (!out) {
+            std::cerr << "ERROR: could not write " << filepath << "\n";
+            exit(-3);
+        }
 
         out << "P3\n" << image_width << ' ' << image_height << "\n255\n";
         for(auto row : pixels)
@@ -216,6 +148,207 @@ public:
 
         out.close();
     }
+
+
+    // NORMAL RENDERING ^^^^^^
+
+
+    // VISIBILITY ANALYSIS vvvvv
+
+
+
+
+    std::map<int, VisibilityStats>
+    render_and_analyze(const hittable_list &world,
+                       const std::vector<shared_ptr<hittable>> &primitives,
+                       double illumination_threshold,
+                       std::string filepath
+                      ){
+        initialize();
+        //Rendering
+
+        // TOO DOO FACTOR THIS OUT INTO A FUN
+        ///////////////////////////////////////////////////////////////////////
+        if (samples_per_pixel < 1) samples_per_pixel = 1;                 //
+        double saved_defocus = defocus_angle;                             //
+        defocus_angle = 0;                                                //
+        //
+        std::map<int, VisibilityStats> stats;                             //
+        for (auto& prim : primitives) {                                   //
+            if (prim->id < 0) prim->id = next_object_id();                //
+            auto& st = stats[prim->id];                                   //
+            st.id = prim->id;                                             //
+            st.total_area = prim->surface_area();                         //
+        }                                                                 //
+        //
+        int spp_eff = sqrt_spp * sqrt_spp;                                //
+        if (spp_eff < 1) spp_eff = 1;                                     //
+        double pixel_area = cross(pixel_delta_u, pixel_delta_v).length(); //
+        const double cos_floor = 0.01;                                    //
+        ///////////////////////////////////////////////////////////////////////
+
+
+        // TOO DOO FACTOR THIS OUT INTO A FUN
+        ///////////////////////////////////////////////////////////////////////
+        hittable_list lights;                                             //
+        for (const auto &light : world.lights) {                          //
+            lights.add(light);                                            //
+        }                                                                 //
+        std::cerr << lights.objects.size() << " Lights\n";                //
+        //
+        std::ofstream out(filepath);                                      //
+        if (!out) {                                                       //
+            std::cerr << "ERROR: could not write " << filepath << "\n";     //
+            exit(-3);                                                       //
+        }                                                                 //
+        //
+        out << "P3\n" << image_width << ' ' << image_height << "\n255\n"; //
+        ///////////////////////////////////////////////////////////////////////
+
+        for(int j = 0; j < image_height; j++){
+            std::clog << "\rScanlines remaining: " <<(image_height - j) <<  ' ' << std:: flush;
+            for(int i  = 0;i < image_width;i++){
+                // TODO FACTOR THIS OUT TOO MAYBE?
+                ////////////////////////////////////////////////////////////////////////////////////
+                 color pixel_color(0,0,0);                                                      //
+                                                                                                //
+                 point3 pixel_center = pixel00_loc + (i * pixel_delta_u) + (j * pixel_delta_v); //
+                 vec3 to_pixel = pixel_center - center;                                         //
+                 double r_len = to_pixel.length();                                              //
+                 double cos_off = dot(unit_vector(to_pixel), -w);                               //
+                 double omega_sub = (r_len > 0 && cos_off > 0)                                  //
+                     ? pixel_area * cos_off / (r_len * r_len) / spp_eff : 0.0;                  //
+                ////////////////////////////////////////////////////////////////////////////////////
+
+                //stratification applied
+                for(int s_j=0; s_j < sqrt_spp; s_j++){
+                    for(int s_i=0; s_i < sqrt_spp; s_i++){
+                        ray r = get_ray(i,j,s_i,s_j);
+                        pixel_color += ray_color_with_analyze(
+                                                              r, max_depth, world, lights, omega_sub, cos_floor,
+                                                              &stats, illumination_threshold
+                                                             );
+                    }
+                }
+
+                write_color(out,pixel_samples_scale*pixel_color);
+            }
+        }
+
+        out.close();
+
+        std::clog << "\rDone.                                 \n";
+
+        return stats;
+    }
+
+    void renderByPartsAndAnalyze(const hittable_list &world,
+                                 const hittable &lights, int scanLineStart,
+                                 int scanLineEnd, int spp_eff,
+                                 double pixel_area,
+                                 std::map<int, VisibilityStats> * stats,
+                                 double cos_floor, double illumination_threshold
+                                ) {
+        for(int j = scanLineStart; j < scanLineEnd; j++){
+            std::clog << "\rScanlines remaining: " <<(scanlines) <<  ' ' << std:: flush;
+            for(int i  = 0;i < image_width;i++){
+                // TODO FACTOR THIS OUT TOO MAYBE?
+                ////////////////////////////////////////////////////////////////////////////////////
+                 color pixel_color(0,0,0);                                                      //
+                                                                                                //
+                 point3 pixel_center = pixel00_loc + (i * pixel_delta_u) + (j * pixel_delta_v); //
+                 vec3 to_pixel = pixel_center - center;                                         //
+                 double r_len = to_pixel.length();                                              //
+                 double cos_off = dot(unit_vector(to_pixel), -w);                               //
+                 double omega_sub = (r_len > 0 && cos_off > 0)                                  //
+                     ? pixel_area * cos_off / (r_len * r_len) / spp_eff : 0.0;                  //
+                ////////////////////////////////////////////////////////////////////////////////////
+
+                for(int s_j=0; s_j < sqrt_spp; s_j++){
+                    for(int s_i=0; s_i < sqrt_spp; s_i++){
+                        ray r = get_ray(i,j,s_i,s_j);
+                        pixel_color += ray_color_with_analyze(
+                                                              r, max_depth, world, lights, omega_sub, cos_floor,
+                                                              stats, illumination_threshold
+                                                             );
+                    }
+                }
+
+                pixels[j][i] = pixel_samples_scale*pixel_color;
+            }
+            scanlines--;
+        }
+    }
+
+    std::map<int, VisibilityStats>
+    render_and_analyze(const hittable_list &world, int threads,
+                       const std::vector<shared_ptr<hittable>> &primitives,
+                       double illumination_threshold,
+                       std::string filepath
+                      ){
+
+        initialize();
+
+
+        // TOO DOO FACTOR THIS OUT INTO A FUN
+        ///////////////////////////////////////////////////////////////////////
+        if (samples_per_pixel < 1) samples_per_pixel = 1;                 //
+        double saved_defocus = defocus_angle;                             //
+        defocus_angle = 0;                                                //
+        //
+        std::map<int, VisibilityStats> stats;                             //
+        for (auto& prim : primitives) {                                   //
+            if (prim->id < 0) prim->id = next_object_id();                //
+            auto& st = stats[prim->id];                                   //
+            st.id = prim->id;                                             //
+            st.total_area = prim->surface_area();                         //
+        }                                                                 //
+        //
+        int spp_eff = sqrt_spp * sqrt_spp;                                //
+        if (spp_eff < 1) spp_eff = 1;                                     //
+        double pixel_area = cross(pixel_delta_u, pixel_delta_v).length(); //
+        const double cos_floor = 0.01;                                    //
+        ///////////////////////////////////////////////////////////////////////
+
+
+        hittable_list lights;
+        for (const auto &light : world.lights) {
+            lights.add(light);
+        }
+        std::cerr << lights.objects.size() << " Lights\n";
+
+        scanlines = image_height;
+        std::vector<std::thread> workers;
+        int rows_per_thread = image_height/threads;
+        for(int i=0;i<threads;i++){
+            int start = i*rows_per_thread;
+            int end = (i==threads-1)? image_height:(i+1)*rows_per_thread;
+            //std::thread t(renderByParts, world, start, end );
+            workers.emplace_back(&camera::renderByPartsAndAnalyze, this,
+                                 std::ref(world), std::ref(lights), start, end,
+                                 spp_eff, pixel_area, &stats, cos_floor, illumination_threshold);
+        }
+
+        for(auto& worker : workers)
+            worker.join();
+
+
+        std::ofstream out(filepath);
+        if (!out) {
+            std::cerr << "ERROR: could not write " << filepath << "\n";
+            exit(-3);
+        }
+
+        out << "P3\n" << image_width << ' ' << image_height << "\n255\n";
+        for(auto row : pixels)
+            for(auto pixel : row)
+                write_color(out,pixel);
+
+        out.close();
+
+        return stats;
+    }
+
 
 private:
     /* private cam param*/
@@ -337,12 +470,12 @@ private:
     }
 
 
- // point3 pixel_center
- // vec3 to_pixel = pix
- // double r_len = to_p
- // double cos_off = do
-        // std::map<int, VisibilityStats> stats;
- // double omega_sub =
+    // point3 pixel_center
+    // vec3 to_pixel = pix
+    // double r_len = to_p
+    // double cos_off = do
+    // std::map<int, VisibilityStats> stats;
+    // double omega_sub =
 
 
     color ray_color_with_analyze(const ray &r, int depth,

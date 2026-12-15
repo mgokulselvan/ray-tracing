@@ -632,7 +632,7 @@ int main(int argc, char* argv[]){
     // render_or_analyze(cam, render_world, g_analyze, g_illumination_threshold, thread_count);
     if (g_analyze) {
         auto prims = collect_primitives(world);
-        auto stats = cam.render_and_analyze(render_world, prims, g_illumination_threshold, render_out);
+        auto stats = cam.render_and_analyze(render_world, thread_count, prims, g_illumination_threshold, render_out);
         std::ofstream md(analysis_out);
         if (!md) { std::cerr << "ERROR: could not write " << analysis_out << "\n"; return -1; }
         print_visibility_summary_md(md, stats);
