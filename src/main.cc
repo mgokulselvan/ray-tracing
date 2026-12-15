@@ -20,22 +20,6 @@
 #include <fstream>
 
 
-// If analyze mode is on, run visibility analysis and print CSV to stdout
-// instead of rendering. Otherwise render exactly as before.
-void render_or_analyze(camera& cam, const hittable_list& world, const bool g_analyze, const double g_illumination_threshold, bool rendered) {
-	if (!rendered) { cam.render(world); }
-	auto prims = collect_primitives(world);
-	auto lights = collect_area_lights(prims);
-	auto stats = cam.analyze_visible_area(world, prims, lights, g_illumination_threshold);
-	std::ofstream md("visibility_summary.md");
-	if (!md) { std::cerr << "ERROR: could not write visibility_summary.md\n"; return; }
-	print_visibility_summary_md(md, stats);
-}
-void render_or_analyze(camera& cam, const hittable_list& world,  const bool g_analyze, const double g_illumination_threshold, int threads) {
-	cam.render(world, threads);
-	render_or_analyze(cam, world, g_analyze, g_illumination_threshold, true);
-}
-
 //PPM - R G B as values form 0 to 255 , \n at the end of a line, a group of 3 numbers make one pixel
 void bouncing_spheres(hittable_list* world, camera* cam){
 
@@ -414,6 +398,8 @@ int main(int argc, char* argv[]){
     camera cam;
     hittable_list world;
     int thread_count = 1;
+    std::string analysis_out = "visibility_summary.md";
+    std::string render_out = "out.ppm";
 
     if (argc <= 1) {
         std::cerr << "Not enough options\nUse " << argv[0] <<" --help for more info";
@@ -440,7 +426,13 @@ int main(int argc, char* argv[]){
                 << "\n                    9 : book2 final"
                 << "\n                    10 : cornelle smoke multithreading"
                 << "\n"
-                << "\n  --analyze [illumination-threshold] : enable illumination analysis"
+                << "\n  --analyze [illumination-threshold] : enable illumination analysis with threshold"
+                << "\n  --analysis-out [filepath.md] : path to the illumination analysis output"
+                << "\n                                 prints it as a markdown."
+                << "\n                                 if not used when --analyze, then defaults to ./visibility_summary.md"
+                << "\n"
+                << "\n  --render-out [filepath.ppm] : path to the render output (outputs in ppm format)"
+                << "\n                            (default=./out.ppm)"
                 << "\n"
                 << "\n  --gltf2 [gltf/glb file path] : load a scene from a "
                 "gltf/glb file"
@@ -501,9 +493,29 @@ int main(int argc, char* argv[]){
             }
         }
 
+        else if (arg == "--render-out") {
+            if (i + 1 >= argc) {
+                std::cerr << "render output file path required, --help for more info";
+                return 1;
+            }
+            render_out = argv[++i];
+        }
+
         else if (arg == "--analyze") {
+            if (i + 1 >= argc) {
+                std::cerr << "illumination threshold required, --help for more info";
+                return 1;
+            }
             g_analyze = true;
             g_illumination_threshold = std::stod(argv[++i]);
+        }
+
+        else if (arg == "--analysis-out") {
+            if (i + 1 >= argc) {
+                std::cerr << "analysis output file path required, --help for more info";
+                return 1;
+            }
+            analysis_out = argv[++i];
         }
 
         // gltf2 file import opt
@@ -620,13 +632,12 @@ int main(int argc, char* argv[]){
     // render_or_analyze(cam, render_world, g_analyze, g_illumination_threshold, thread_count);
     if (g_analyze) {
         auto prims = collect_primitives(world);
-        auto lights = collect_area_lights(prims);
-        auto stats = cam.render_and_analyze(render_world, prims, g_illumination_threshold);
-        std::ofstream md("visibility_summary.md");
-        if (!md) { std::cerr << "ERROR: could not write visibility_summary.md\n"; return -1; }
+        auto stats = cam.render_and_analyze(render_world, prims, g_illumination_threshold, render_out);
+        std::ofstream md(analysis_out);
+        if (!md) { std::cerr << "ERROR: could not write " << analysis_out << "\n"; return -1; }
         print_visibility_summary_md(md, stats);
     } else {
-        cam.render(render_world, thread_count);
+        cam.render(render_world, thread_count, render_out);
     }
 
     return 0;

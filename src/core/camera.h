@@ -6,6 +6,7 @@
 #include "hittable_list.h"
 #include "pdf.h"
 #include <cstdio>
+#include <fstream>
 #include <thread>
 #include <vector>
 #include <functional>
@@ -27,16 +28,9 @@ public:
     double focus_dist = 10;//how far the object is at where we want focus on, this is where the viewport lies (previously we used focal_length for this purpose, but since both have same values for our project we use replaced it)
     color background; //Scene's background color, the one that must be rendered if the ray didnt hit anything
 
-    void render(const hittable_list& world) {
+    void render(const hittable_list& world, std::string filepath) {
         initialize();
         //Rendering
-        std::cout << "P3\n" << image_width << ' ' << image_height << "\n255\n";
-        /*
-          P3  <--says its a ppm image
-          256 256  <-- width and height (in pixels)
-          255 <-- max intensity of RGB each
-          *image starts here*
-          */
 
 
         hittable_list lights;
@@ -44,6 +38,16 @@ public:
             lights.add(light);
         }
         std::cerr << lights.objects.size() << " Lights\n";
+
+        std::ofstream out(filepath);
+
+        out << "P3\n" << image_width << ' ' << image_height << "\n255\n";
+        /*
+          P3  <--says its a ppm image
+          256 256  <-- width and height (in pixels)
+          255 <-- max intensity of RGB each
+          *image starts here*
+          */
 
         for(int j = 0; j < image_height; j++){
             std::clog << "\rScanlines remaining: " <<(image_height - j) <<  ' ' << std:: flush;
@@ -74,27 +78,22 @@ public:
 
                  color pixel_color = ray_color(r,world);
                 */
-                write_color(std::cout,pixel_samples_scale*pixel_color);
+                write_color(out,pixel_samples_scale*pixel_color);
             }
         }
+        out.close();
         std::clog << "\rDone.                                 \n";
     }
 
 
-    std::map<int, VisibilityStats> render_and_analyze(const hittable_list &world,
-                            const std::vector<shared_ptr<hittable>> &primitives,
-                            double illumination_threshold
+    std::map<int, VisibilityStats>
+    render_and_analyze(const hittable_list &world,
+                       const std::vector<shared_ptr<hittable>> &primitives,
+                       double illumination_threshold,
+                       std::string filepath
                            ){
         initialize();
         //Rendering
-        std::cout << "P3\n" << image_width << ' ' << image_height << "\n255\n";
-        /*
-          P3  <--says its a ppm image
-          256 256  <-- width and height (in pixels)
-          255 <-- max intensity of RGB each
-          *image starts here*
-          */
-
 
         if (samples_per_pixel < 1) samples_per_pixel = 1;
         double saved_defocus = defocus_angle;
@@ -120,6 +119,10 @@ public:
         }
         std::cerr << lights.objects.size() << " Lights\n";
 
+        std::ofstream out(filepath);
+
+        out << "P3\n" << image_width << ' ' << image_height << "\n255\n";
+
         for(int j = 0; j < image_height; j++){
             std::clog << "\rScanlines remaining: " <<(image_height - j) <<  ' ' << std:: flush;
             for(int i  = 0;i < image_width;i++){
@@ -138,97 +141,19 @@ public:
                         ray r = get_ray(i,j,s_i,s_j);
                         pixel_color += ray_color_with_analyze(
                             r, max_depth, world, lights, omega_sub, cos_floor,
-                            stats, illumination_threshold
+                            &stats, illumination_threshold
                                                              );
                     }
                 }
 
-                write_color(std::cout,pixel_samples_scale*pixel_color);
+                write_color(out,pixel_samples_scale*pixel_color);
             }
         }
+
+        out.close();
+
         std::clog << "\rDone.                                 \n";
 
-        return stats;
-    }
-
-
-    // Visibility analysis: cast primary rays only (no bounces, no lights
-    // in the ray path itself) and accumulate, per primitive id, how much
-    // surface each ray represents. Uses a point camera at lookfrom,
-    // fixed ray time 0, regardless of defocus_angle.
-    //   projected patch = d^2 * sub_pixel_solid_angle
-    //   surface patch   = projected / max(|cos angle to normal|, 0.01)
-    // A patch also counts toward lit_visible_area when its direct
-    // illumination (estimate_direct_illumination) reaches the threshold.
-    std::map<int, VisibilityStats> analyze_visible_area(
-                                                        const hittable& world,
-                                                        const std::vector<shared_ptr<hittable>>& primitives,
-                                                        const std::vector<AreaLight>& lights,
-                                                        double illumination_threshold) {
-        if (samples_per_pixel < 1) samples_per_pixel = 1;
-        double saved_defocus = defocus_angle;
-        defocus_angle = 0;
-        initialize();
-
-        std::map<int, VisibilityStats> stats;
-        for (auto& prim : primitives) {
-            if (prim->id < 0) prim->id = next_object_id();
-            auto& st = stats[prim->id];
-            st.id = prim->id;
-            st.total_area = prim->surface_area();
-        }
-
-        int spp_eff = sqrt_spp * sqrt_spp;
-        if (spp_eff < 1) spp_eff = 1;
-        double pixel_area = cross(pixel_delta_u, pixel_delta_v).length();
-        const double cos_floor = 0.01;
-
-        for (int j = 0; j < image_height; j++) {
-            for (int i = 0; i < image_width; i++) {
-                point3 pixel_center = pixel00_loc + (i * pixel_delta_u) + (j * pixel_delta_v);
-                vec3 to_pixel = pixel_center - center;
-                double r_len = to_pixel.length();
-                double cos_off = dot(unit_vector(to_pixel), -w);
-                double omega_sub = (r_len > 0 && cos_off > 0)
-                    ? pixel_area * cos_off / (r_len * r_len) / spp_eff : 0.0;
-
-                for (int s_j = 0; s_j < sqrt_spp; s_j++) {
-                    for (int s_i = 0; s_i < sqrt_spp; s_i++) {
-                        ray r = get_ray(i, j, s_i, s_j, 0.0);
-                        hit_record rec;
-                        if (!world.hit(r, interval(0.001, infinity), rec)) continue;
-
-                        auto& st = stats[rec.object_id];
-                        st.id = rec.object_id;
-                        double d = (rec.p - center).length();
-                        double cos_theta = std::fabs(dot(-unit_vector(r.direction()), unit_vector(rec.normal)));
-                        double projected = d * d * omega_sub;
-                        double surface = projected / std::max(cos_theta, cos_floor);
-
-                        st.visible_area += surface;
-                        st.projected_area += projected;
-                        st.hits++;
-                        if (rec.front_face) st.front_hits++; else st.back_hits++;
-                        if (cos_theta < cos_floor) st.clamped_hits++;
-                        st.depth_sum += d;
-                        st.min_depth = std::fmin(st.min_depth, d);
-                        st.max_depth = std::fmax(st.max_depth, d);
-
-                        if (!lights.empty()) {
-                            //rec.normal already faces the incoming (camera) ray, i.e.
-                            //it is the normal of the side the camera sees — that is
-                            //the side whose illumination we are measuring.
-                            vec3 outward = rec.normal;
-                            color e = estimate_direct_illumination(rec.p, outward, world, lights, 4, 0.0);
-                            double lum = e.x() + e.y() + e.z();
-                            if (lum >= 0) st.lit_visible_area += surface;
-                        }
-                    }
-                }
-            }
-        }
-
-        defocus_angle = saved_defocus;
         return stats;
     }
 
@@ -259,7 +184,7 @@ public:
         }
     }
 
-    void render(const hittable_list& world, int threads){
+    void render(const hittable_list& world, int threads, std::string filepath){
         initialize();
 
         hittable_list lights;
@@ -281,10 +206,15 @@ public:
         for(auto& worker : workers)
             worker.join();
 
-        std::cout << "P3\n" << image_width << ' ' << image_height << "\n255\n";
+
+        std::ofstream out(filepath);
+
+        out << "P3\n" << image_width << ' ' << image_height << "\n255\n";
         for(auto row : pixels)
             for(auto pixel : row)
-                write_color(std::cout,pixel);
+                write_color(out,pixel);
+
+        out.close();
     }
 
 private:
@@ -419,7 +349,7 @@ private:
                                  const hittable_list &world,
                                  const hittable &lights, double omega_sub,
                                  double cos_floor,
-                                 std::map<int, VisibilityStats> stats,
+                                 std::map<int, VisibilityStats> * stats,
                                  double illumination_threshold
                                 ) const {//ray r has the info of what time it is travelling in
 
@@ -451,7 +381,7 @@ private:
         color color_from_emission = rec.mat->emitted(r, rec, rec.u, rec.v, rec.p);
 
 
-        auto& st = stats[rec.object_id];
+        auto& st = (*stats)[rec.object_id];
         st.id = rec.object_id;
         double d = (rec.p - center).length();
         double cos_theta = std::fabs(dot(-unit_vector(r.direction()), unit_vector(rec.normal)));
@@ -498,8 +428,9 @@ private:
         double lum = final.x() + final.y() + final.z();
         if (lum >= illumination_threshold) st.lit_visible_area += surface;
 
-        return final;
+        (*stats)[rec.object_id] = st;
 
+        return final;
 
         //code never reaches here now//
         //was used to send a gradient simulating sky whenever ray didnt hit anything
