@@ -107,7 +107,7 @@ inline void print_visibility_csv(std::ostream& out, const std::map<int, Visibili
 }
 
 // Markdown summary: per-object table followed by overall scene totals.
-inline void print_visibility_summary_md(std::ostream& out, const std::map<int, VisibilityStats>& stats) {
+inline void print_visibility_summary_md(std::ostream& out, const std::map<int, VisibilityStats>& stats, bool total_area_yes = true) {
     out << "# Visibility summary\n\n";
     out << "| object_id | total_area | visible_area | projected_area | lit_visible_area | hits | front_frac | clamped_frac | min_depth | max_depth | mean_depth |\n";
     out << "|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n";
@@ -126,13 +126,14 @@ inline void print_visibility_summary_md(std::ostream& out, const std::map<int, V
     double t_clamped = t.hits ? double(t.clamped_hits) / double(t.hits) : 0.0;
     double t_mean = t.hits ? t.depth_sum / double(t.hits) : 0.0;
     out << "\n## Scene totals\n\n";
-    out << "- total_area=" << t.total_area << "\n";
+    if (total_area_yes)
+        out << "- total_area=" << t.total_area << "\n";
     out << "- visible_area=" << t.visible_area << "\n";
     out << "- projected_area=" << t.projected_area << "\n";
     out << "- lit_visible_area=" << t.lit_visible_area << "\n";
     out << "- hits=" << t.hits << "\n";
     out << "- front_frac=" << t_front << "\n";
-    out << "- clamped_frac=" << t_clamped << "\n";
+    // out << "- clamped_frac=" << t_clamped << "\n";
     out << "- min_depth=" << t.min_depth << "\n";
     out << "- max_depth=" << t.max_depth << "\n";
     out << "- mean_depth=" << t_mean << "\n";

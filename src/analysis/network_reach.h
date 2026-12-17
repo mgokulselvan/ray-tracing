@@ -46,27 +46,27 @@ inline point3 hittable_center(const hittable& prim) {
 //     else two children from rec.p, both with energy/2:
 //       continuation: same direction as r
 //       scatter: random unit direction
-inline bool propagate(const ray& r, int energy, const hittable& world) {
+    inline bool propagate(const ray& r, double energy, const hittable& world, double threshold) {
     hit_record rec;
     if (!world.hit(r, interval(0.001, infinity), rec))
+        return false;
+
+    if (energy <= threshold)
         return false;
 
     if (rec.mat && rec.mat->is_emissive())
         return true;
 
-    if (energy < 2)
-        return false;
-
-    int child_energy = energy / 2;
+    double child_energy = energy / 2;
 
     // continuation: same direction, from the hit point
     bool cont = propagate(ray(rec.p, r.direction(), r.time()),
-                          child_energy, world);
+                          child_energy, world, threshold);
 
     // scatter: random unit direction, from the hit point
     vec3 scatter_dir = random_unit_vector();
     bool scat = propagate(ray(rec.p, scatter_dir, r.time()),
-                          child_energy, world);
+                          child_energy, world, threshold);
 
     return cont || scat;
 }
@@ -74,10 +74,10 @@ inline bool propagate(const ray& r, int energy, const hittable& world) {
 // Main check: does the host (host_origin) receive a signal from any router?
 // For each router, send samples_per_pixel rays from host_origin toward the
 // router's center; each ray starts with energy max_depth.
-inline bool host_reachable(const hittable_list& world,
-                           const point3& host_origin,
-                           int samples_per_pixel,
-                           int max_depth) {
+inline bool host_reachable(const hittable_list &world,
+                           const point3 &host_origin, int samples_per_pixel,
+                           int max_depth, double threshold
+                          ) {
     for (const auto& router : world.lights) {
         point3 rc = hittable_center(*router);
         vec3 to_router = rc - host_origin;
@@ -86,7 +86,7 @@ inline bool host_reachable(const hittable_list& world,
         vec3 dir = unit_vector(to_router);
         for (int i = 0; i < samples_per_pixel; i++) {
             ray r(host_origin, dir, 0.0);
-            if (propagate(r, max_depth, world))
+            if (propagate(r, max_depth, world, threshold))
                 return true;
         }
     }

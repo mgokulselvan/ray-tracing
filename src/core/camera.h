@@ -29,7 +29,7 @@ public:
     double focus_dist = 10;//how far the object is at where we want focus on, this is where the viewport lies (previously we used focal_length for this purpose, but since both have same values for our project we use replaced it)
     color background; //Scene's background color, the one that must be rendered if the ray didnt hit anything
 
-    void render(const hittable_list& world, std::string filepath) {
+    void render(const hittable_list& world, std::string filepath, bool sky_enabled = false) {
         initialize();
         //Rendering
 
@@ -73,7 +73,7 @@ public:
                 for(int s_j=0; s_j < sqrt_spp; s_j++){
                     for(int s_i=0; s_i < sqrt_spp; s_i++){
                         ray r = get_ray(i,j,s_i,s_j);
-                        pixel_color+=ray_color(r, max_depth, world, lights);
+                        pixel_color+=ray_color(r, max_depth, world, lights, sky_enabled);
                     }
                 }
 
@@ -94,7 +94,7 @@ public:
     }
 
     //rendering parts for implementing multithreading
-    void renderByParts(const hittable_list& world, const hittable& lights, int scanLineStart, int scanLineEnd) {
+    void renderByParts(const hittable_list& world, const hittable& lights, int scanLineStart, int scanLineEnd, bool sky_enabled = false) {
         for(int j = scanLineStart; j < scanLineEnd; j++){
             std::clog << "\rScanlines remaining: " <<(scanlines) <<  ' ' << std:: flush;
             for(int i  = 0;i < image_width;i++){
@@ -103,7 +103,7 @@ public:
                 for(int s_j=0; s_j < sqrt_spp; s_j++){
                     for(int s_i=0; s_i < sqrt_spp; s_i++){
                         ray r = get_ray(i,j,s_i,s_j);
-                        pixel_color+=ray_color(r, max_depth, world, lights);
+                        pixel_color+=ray_color(r, max_depth, world, lights, sky_enabled);
                     }
                 }
 
@@ -113,7 +113,7 @@ public:
         }
     }
 
-    void render(const hittable_list& world, int threads, std::string filepath){
+    void render(const hittable_list& world, int threads, std::string filepath, bool sky_enabled = false){
         initialize();
 
         hittable_list lights;
@@ -129,7 +129,7 @@ public:
             int start = i*rows_per_thread;
             int end = (i==threads-1)? image_height:(i+1)*rows_per_thread;
             //std::thread t(renderByParts, world, start, end );
-            workers.emplace_back(&camera::renderByParts,this, std::ref(world), std::ref(lights), start, end );
+            workers.emplace_back(&camera::renderByParts,this, std::ref(world), std::ref(lights), start, end, sky_enabled );
         }
 
         for(auto& worker : workers)
@@ -162,8 +162,8 @@ public:
     std::map<int, VisibilityStats>
     render_and_analyze(const hittable_list &world,
                        const std::vector<shared_ptr<hittable>> &primitives,
-                       double illumination_threshold,
-                       std::string filepath
+                       double illumination_threshold, std::string filepath,
+                       bool sky_enabled = false
                       ){
         initialize();
         //Rendering
@@ -227,7 +227,7 @@ public:
                         ray r = get_ray(i,j,s_i,s_j, 0.0);
                         pixel_color += ray_color_with_analyze(
                                                               r, max_depth, world, lights, omega_sub, cos_floor,
-                                                              &stats, illumination_threshold
+                                                              &stats, illumination_threshold, sky_enabled
                                                              );
                     }
                 }
@@ -248,8 +248,10 @@ public:
                                  const hittable &lights, int scanLineStart,
                                  int scanLineEnd, int spp_eff,
                                  double pixel_area,
-                                 std::map<int, VisibilityStats> * stats,
-                                 double cos_floor, double illumination_threshold
+                                 std::map<int, VisibilityStats> *stats,
+                                 double cos_floor,
+                                 double illumination_threshold,
+                                 bool sky_enabled
                                 ) {
         for(int j = scanLineStart; j < scanLineEnd; j++){
             std::clog << "\rScanlines remaining: " <<(scanlines) <<  ' ' << std:: flush;
@@ -271,7 +273,7 @@ public:
                         ray r = get_ray(i,j,s_i,s_j, 0.0);
                         pixel_color += ray_color_with_analyze(
                                                               r, max_depth, world, lights, omega_sub, cos_floor,
-                                                              stats, illumination_threshold
+                                                              stats, illumination_threshold, sky_enabled
                                                              );
                     }
                 }
@@ -286,7 +288,7 @@ public:
     render_and_analyze(const hittable_list &world, int threads,
                        const std::vector<shared_ptr<hittable>> &primitives,
                        double illumination_threshold,
-                       std::string filepath
+                       std::string filepath, bool sky_enabled = false
                       ){
 
         initialize();
@@ -328,7 +330,7 @@ public:
             //std::thread t(renderByParts, world, start, end );
             workers.emplace_back(&camera::renderByPartsAndAnalyze, this,
                                  std::ref(world), std::ref(lights), start, end,
-                                 spp_eff, pixel_area, &stats, cos_floor, illumination_threshold);
+                                 spp_eff, pixel_area, &stats, cos_floor, illumination_threshold, sky_enabled);
         }
 
         for(auto& worker : workers)
@@ -484,12 +486,23 @@ private:
                                  const hittable_list &world,
                                  const hittable &lights, double omega_sub,
                                  double cos_floor,
-                                 std::map<int, VisibilityStats> * stats,
-                                 double illumination_threshold
+                                 std::map<int, VisibilityStats> *stats,
+                                 double illumination_threshold,
+                                 bool sky_enabled = false
                                 ) const {//ray r has the info of what time it is travelling in
 
-        if(depth <=0 )//if ray has bounced the max limit and still hasnt hit anything, we just consider it as black, pretty sure after these many bounces, all the energy has been absorbed by something anyway
-            return color(0,0,0);
+        // if ray has bounced the max limit and still hasnt hit anything,
+        // we just consider it as black, pretty sure after these many
+        // bounces, all the energy has been absorbed by something anyway
+      if (depth <= 0){
+              if (sky_enabled) {
+                  vec3 unit_direction = unit_vector(r.direction());
+                  auto a=0.5*(unit_direction.y()+1.0);
+                  return (1.0-a)*color(1.0,1.0,1.0) + a*color(0.5,0.7,1.0);
+              }
+
+              return color(0,0,0);
+      }
 
         hit_record rec;
 
@@ -590,12 +603,21 @@ private:
     }
 
 
-    color ray_color(const ray& r,int depth, const hittable_list& world, const hittable& lights) const {//ray r has the info of what time it is travelling in
+    color ray_color(const ray& r,int depth, const hittable_list& world, const hittable& lights, bool sky_enabled = false) const {//ray r has the info of what time it is travelling in
+        // if ray has bounced the max limit and still hasnt hit anything,
+        // we just consider it as black, pretty sure after these many
+        // bounces, all the energy has been absorbed by something anyway
+      if (depth <= 0){
+              if (sky_enabled) {
+                  vec3 unit_direction = unit_vector(r.direction());
+                  auto a=0.5*(unit_direction.y()+1.0);
+                  return (1.0-a)*color(1.0,1.0,1.0) + a*color(0.5,0.7,1.0);
+              }
 
-        if(depth <=0 )//if ray has bounced the max limit and still hasnt hit anything, we just consider it as black, pretty sure after these many bounces, all the energy has been absorbed by something anyway
-            return color(0,0,0);
+              return color(0,0,0);
+      }
 
-        hit_record rec;
+      hit_record rec;
 
         if(!world.hit(r, interval(0.001, infinity), rec))
             // using 0.001 instead of 0 , because a random generated
@@ -654,10 +676,10 @@ private:
 
 
         //code never reaches here now//
-        //was used to send a gradient simulating sky whenever ray didnt hit anything
-        // vec3 unit_direction = unit_vector(r.direction());
-        // auto a=0.5*(unit_direction.y()+1.0);
-        // return (1.0-a)*color(1.0,1.0,1.0) + a*color(0.5,0.7,1.0);
+        // was used to send a gradient simulating sky whenever ray didnt hit anything
+        vec3 unit_direction = unit_vector(r.direction());
+        auto a=0.5*(unit_direction.y()+1.0);
+        return (1.0-a)*color(1.0,1.0,1.0) + a*color(0.5,0.7,1.0);
     }
 };
 

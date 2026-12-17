@@ -1,5 +1,7 @@
 
 
+#include "analysis/network_reach.h"
+#include "analysis/scene_wide.h"
 #include "core/rtweekend.h"
 // #include "external/tiny_gltf/tiny_gltf_v3.h"
 #include "optimize/bvh.h"
@@ -13,6 +15,7 @@
 #include "appearance/constant_medium.h"
 #include "shape/tri.h"
 #include "core/vec3.h"
+#include <iostream>
 #include <memory>
 #include <string>
 #include "reader/gltf2.h"
@@ -393,6 +396,12 @@ int main(int argc, char* argv[]){
     bool gltf2cam = false;
     bool flash = false;
     bool g_analyze = false;
+
+    bool reachability = false;
+    bool scene_wide = false;
+
+    bool sky_enabled = false;
+
     double g_illumination_threshold = 1.0;
     char* filename;
     camera cam;
@@ -433,6 +442,12 @@ int main(int argc, char* argv[]){
                 << "\n"
                 << "\n  --render-out [filepath.ppm] : path to the render output (outputs in ppm format)"
                 << "\n                            (default=./out.ppm)"
+                << "\n"
+                << "\n  --scene-wide [illumination-threshold] : run a full scene illumination threshold with the threshold"
+                << "\n"
+                << "\n  --reachability [signal-threshold] : check for reachability with given threshold"
+                << "\n"
+                << "\n  --enable-sky : use sky as a general light source when ray reaches nothing after max depth"
                 << "\n"
                 << "\n  --gltf2 [gltf/glb file path] : load a scene from a "
                 "gltf/glb file"
@@ -489,7 +504,6 @@ int main(int argc, char* argv[]){
             case 7: cornell_box(&world, &cam); break;
             case 8:cornelle_smoke(&world, &cam); break;
             case 9: book2_final(&world, &cam, 800, 10000, 40); break;
-            case 10: cornelle_smoke_multithreading(&world, &cam); break;
             }
         }
 
@@ -510,12 +524,34 @@ int main(int argc, char* argv[]){
             g_illumination_threshold = std::stod(argv[++i]);
         }
 
+        else if (arg == "--scene-wide") {
+            if (i + 1 >= argc) {
+                std::cerr << "illumination threshold required, --help for more info";
+                return 1;
+            }
+            scene_wide = true;
+            g_illumination_threshold = std::stod(argv[++i]);
+        }
+
         else if (arg == "--analysis-out") {
             if (i + 1 >= argc) {
                 std::cerr << "analysis output file path required, --help for more info";
                 return 1;
             }
             analysis_out = argv[++i];
+        }
+
+        else if (arg == "--enable-sky") {
+            sky_enabled = true;
+        }
+
+        else if (arg == "--reachability") {
+            if (i + 1 >= argc) {
+                std::cerr << "signal threshold required, --help for more info";
+                return 1;
+            }
+            reachability = true;
+            g_illumination_threshold = std::stod(argv[++i]);
         }
 
         // gltf2 file import opt
@@ -629,15 +665,40 @@ int main(int argc, char* argv[]){
     hittable_list render_world = hittable_list(make_shared<bvh_node>(world));
     render_world.lights = world.lights;
 
+    if (reachability) {
+      if (net_reach::host_reachable(render_world, cam.lookfrom,
+                                    cam.samples_per_pixel, cam.max_depth,
+                                    g_illumination_threshold
+                                   )) {
+          std::cout << "REACHABLE !!\n";
+      } else {
+          std::cout << "NOT REACHABLE\n";
+      }
+
+      return 0;
+    }
+
+    if (scene_wide) {
+      auto stats = scene_wide::analyze_scene_wide(
+          render_world, cam.samples_per_pixel, cam.max_depth,
+          g_illumination_threshold);
+
+        std::ofstream md(analysis_out);
+        if (!md) { std::cerr << "ERROR: could not write " << analysis_out << "\n"; return -1; }
+        print_visibility_summary_md(md, stats, false);
+
+        return 0;
+    }
+
     // render_or_analyze(cam, render_world, g_analyze, g_illumination_threshold, thread_count);
     if (g_analyze) {
         auto prims = collect_primitives(world);
-        auto stats = cam.render_and_analyze(render_world, thread_count, prims, g_illumination_threshold, render_out);
+        auto stats = cam.render_and_analyze(render_world, thread_count, prims, g_illumination_threshold, render_out, sky_enabled);
         std::ofstream md(analysis_out);
         if (!md) { std::cerr << "ERROR: could not write " << analysis_out << "\n"; return -1; }
         print_visibility_summary_md(md, stats);
     } else {
-        cam.render(render_world, thread_count, render_out);
+        cam.render(render_world, thread_count, render_out, sky_enabled);
     }
 
     return 0;
